@@ -431,6 +431,114 @@ pub struct HudModel {
     /// The other players' names over their heads (LAN §5b, issue #194 B22), drawn in the
     /// event feed's font under the HUD's panels; empty in a one-player battle.
     pub name_tags: Vec<NameTagDraw>,
+    /// `[ours]` The Minimal HUD option, which neither original game has: the
+    /// event lines, the points pop-up and the target's name and health stay
+    /// off. Health, ammo, reinforcements, the minimap and the reticle stay.
+    pub minimal: bool,
+    /// `[ours]` The Spread reticle option: four pins at the weapon's current
+    /// spread take the place of BF2's reticle ([`draw_spread_pins`]); `None`
+    /// keeps BF2's reticle.
+    pub spread_pins: Option<SpreadPins>,
+}
+
+/// `[ours]` The four-pin spread reticle: where its pins sit around the aim
+/// point, which is where BF2's reticle would be (`HudModel::reticle_y`).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SpreadPins {
+    /// The inner ends' distance from the aim point, horizontal then vertical,
+    /// as fractions of the view's height: the edge of the cone a shot leaves
+    /// in ([`SpreadPins::from_spread`]).
+    pub half: [f32; 2],
+}
+
+impl SpreadPins {
+    /// The pins for a weapon whose shots leave up to `yaw` radians to either
+    /// side and `pitch` radians up or down of the aim (`core::weapon`'s
+    /// `yaw_spread` / `pitch_spread`, the triangular half-widths
+    /// `shot_direction` draws from), seen by a camera whose vertical FOV has
+    /// tangent `tan_half_fov_y` at its half.
+    pub fn from_spread(yaw: f32, pitch: f32, tan_half_fov_y: f32) -> Self {
+        let k = 0.5 / tan_half_fov_y.max(1e-3);
+        let at = |a: f32| a.clamp(0.0, 1.2).tan() * k;
+        Self {
+            half: [at(yaw), at(pitch)],
+        }
+    }
+}
+
+/// The spread pins' look, in fractions of the view's height.
+mod pin_style {
+    /// Each pin's length.
+    pub const LENGTH: f32 = 0.012;
+    /// The nearest a pin's inner end comes to the aim point, so a perfectly
+    /// accurate weapon still shows a small cross with a gap.
+    pub const MIN_GAP: f32 = 0.006;
+    /// The farthest, so a launcher's wide cone keeps its pins on screen.
+    pub const MAX_GAP: f32 = 0.2;
+    /// The stroke, and the dark outline under it for bright backgrounds.
+    pub const STROKE: f32 = 0.001;
+    pub const OUTLINE: f32 = 0.0005;
+    /// The hit mark's arms: from the aim point out, and their reach.
+    pub const HIT_FROM: f32 = 0.008;
+    pub const HIT_LENGTH: f32 = 0.009;
+    /// A critical hit's mark is this much larger.
+    pub const CRITICAL_SCALE: f32 = 1.5;
+}
+
+/// `[ours]` The Spread reticle (`HudModel::spread_pins`) in `rect`: four pins
+/// in the reticle's own colour (red on an enemy, blue on a friend, white on
+/// nothing) and, while a hit timer runs, an X hit mark in the hit's colour.
+/// BF2's reticle and its hit flashes are off meanwhile
+/// ([`feed_with_reticle`]), so this mark stands in for them.
+pub fn draw_spread_pins(ctx: &egui::Context, m: &HudModel, rect: egui::Rect) {
+    let Some(pins) = m.spread_pins else {
+        return;
+    };
+    let Some(rel) = m.reticle else {
+        return;
+    };
+    if m.dead || m.spawn.is_some() || m.outcome.is_some() || m.round_end.is_some() {
+        return;
+    }
+    let h = rect.height();
+    let centre = egui::pos2(rect.center().x, rect.top() + m.reticle_y * h);
+    let colour = |c: [u8; 3]| egui::Color32::from_rgb(c[0], c[1], c[2]);
+    let tint = colour(match &m.target {
+        Some(t) => t.color(),
+        None => RETICLE_COLORS[(rel.clamp(-1, 1) + 1) as usize],
+    });
+    let shade = egui::Color32::from_black_alpha(160);
+    let stroke = (pin_style::STROKE * h).max(1.0);
+    let outline = stroke + 2.0 * (pin_style::OUTLINE * h).max(0.5);
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Background,
+        egui::Id::new("hud_spread_pins"),
+    ));
+    let line = |a: egui::Pos2, b: egui::Pos2, c: egui::Color32| {
+        painter.line_segment([a, b], egui::Stroke::new(outline, shade));
+        painter.line_segment([a, b], egui::Stroke::new(stroke, c));
+    };
+    let gap = |g: f32| g.clamp(pin_style::MIN_GAP, pin_style::MAX_GAP) * h;
+    let (gx, gy) = (gap(pins.half[0]), gap(pins.half[1]));
+    let len = pin_style::LENGTH * h;
+    for (dx, dy, g) in [(1.0, 0.0, gx), (-1.0, 0.0, gx), (0.0, 1.0, gy), (0.0, -1.0, gy)] {
+        let dir = egui::vec2(dx, dy);
+        line(centre + dir * g, centre + dir * (g + len), tint);
+    }
+    let hit = match (m.hit_critical, m.hit_body) {
+        (Some(c), _) => Some((c, pin_style::CRITICAL_SCALE)),
+        (None, Some(c)) => Some((c, 1.0)),
+        (None, None) => None,
+    };
+    if let Some((c, k)) = hit {
+        let from = pin_style::HIT_FROM * h * k;
+        let to = from + pin_style::HIT_LENGTH * h * k;
+        let d = std::f32::consts::FRAC_1_SQRT_2;
+        for (sx, sy) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+            let dir = egui::vec2(sx * d, sy * d);
+            line(centre + dir * from, centre + dir * to, colour(c));
+        }
+    }
 }
 
 /// One player's name over his head, as the HUD pass draws it (issue #194 B22): in the event
@@ -489,6 +597,9 @@ pub fn feed_with_reticle(
     has_mesh: &dyn Fn(&str) -> bool,
     reticle_position: Option<[f32; 2]>,
 ) {
+    // `[ours]` The Spread reticle's pins take the reticle's place
+    // ([`draw_spread_pins`]): BF2's reticle and its hit flashes go off.
+    let reticle_position = reticle_position.filter(|_| m.spread_pins.is_none());
     crate::hud_popup::feed(hud, m.popup.as_ref(), m.objectives_updated, has_mesh);
     feed_lock(
         hud,
@@ -838,7 +949,11 @@ pub fn feed_with_reticle(
 
     // The reticle sits where the aim ray goes on screen (card AIMA).
     // The target first: a lost one sends white, then the reticle's own.
-    let target = m.target.as_ref().filter(|_| alive && m.reticle.is_some());
+    // `[ours]` The Minimal HUD keeps the target's name and health off.
+    let target = m
+        .target
+        .as_ref()
+        .filter(|_| alive && m.reticle.is_some() && !m.minimal);
     feed_target(hud, target, has_mesh);
     feed_countdown(hud, m.countdown, has_mesh);
     feed_objective_timer(
@@ -879,8 +994,8 @@ pub fn feed_with_reticle(
 
     // The event lines: the colour first, then the text (the three senders,
     // `re-event-messages.md` §2 [V]). Never change-gated: the same line
-    // twice is two messages.
-    for msg in &m.messages {
+    // twice is two messages. `[ours]` The Minimal HUD shows none.
+    for msg in m.messages.iter().filter(|_| !m.minimal) {
         hud.send(
             "player1.message.color",
             EventValue::Color(msg.color),
@@ -892,8 +1007,9 @@ pub fn feed_with_reticle(
     // The statistics (`FUN_003b5de8` [V]): each number that differs from the
     // last one sent goes out with its change as text — "+n" when it rose,
     // the bare negative number when it fell, nothing the first time — and
-    // one `changed` after them opens the pop-up.
-    if let Some(st) = m.stats {
+    // one `changed` after them opens the pop-up. `[ours]` The Minimal HUD
+    // opens none.
+    if let Some(st) = m.stats.filter(|_| !m.minimal) {
         let mut changed = false;
         for (name, v) in [
             ("points", st.points),
@@ -1044,7 +1160,7 @@ pub fn feed_with_reticle(
     hide(
         hud,
         "hud.gate.target",
-        alive && m.reticle.is_some(),
+        alive && m.reticle.is_some() && !m.minimal,
         &["player1.weapon1.target.disable"],
         &[],
     );
@@ -1323,6 +1439,7 @@ pub fn draw_hud(ctx: &egui::Context, m: &HudModel) {
                 );
             });
     }
+    draw_spread_pins(ctx, m, ctx.content_rect());
     draw_banner_in(ctx, m, ctx.content_rect(), 0, 1.0);
 }
 
@@ -1595,6 +1712,8 @@ mod tests {
             spawn: None,
             scope: None,
             name_tags: Vec::new(),
+            minimal: false,
+            spread_pins: None,
         }
     }
 
@@ -1676,6 +1795,66 @@ mod tests {
         feed_with_reticle(&mut hud, &m, &|_| false, None);
         hud.advance(1.0);
         assert_eq!(hud.alpha(reticle), 0.0);
+    }
+
+    /// `[ours]` The pins sit at the shot cone's edge: a spread whose tangent
+    /// is a quarter of the half-FOV's lands a quarter of the height out; no
+    /// spread puts them on the aim point (drawing keeps a minimum gap).
+    #[test]
+    fn spread_pins_sit_at_the_cone_edge() {
+        let tan_half = 1.0; // a 90 degree vertical FOV
+        let p = SpreadPins::from_spread(0.5f32.atan(), 0.25f32.atan(), tan_half);
+        assert!((p.half[0] - 0.25).abs() < 1e-5, "{:?}", p);
+        assert!((p.half[1] - 0.125).abs() < 1e-5, "{:?}", p);
+        assert_eq!(SpreadPins::from_spread(0.0, 0.0, tan_half).half, [0.0, 0.0]);
+        // Zoomed in (a narrower FOV), the same spread opens wider on screen.
+        let zoomed = SpreadPins::from_spread(0.5f32.atan(), 0.0, 0.5);
+        assert!(zoomed.half[0] > p.half[0]);
+    }
+
+    /// `[ours]` With the Spread reticle on, BF2's reticle and its hit flash
+    /// stay off: the pins and their own hit mark stand in.
+    #[test]
+    fn spread_pins_replace_the_bf2_reticle() {
+        let mut hud = crate::hud_tree::fixture::reticle_hud();
+        let reticle = hud.find("player1reticule").unwrap();
+        let mut m = model();
+        m.reticle = Some(0);
+        feed(&mut hud, &m, &|_| false);
+        assert!(hud.alpha(reticle) > 0.0);
+        m.spread_pins = Some(SpreadPins { half: [0.02, 0.02] });
+        feed(&mut hud, &m, &|_| false);
+        hud.advance(1.0);
+        assert_eq!(hud.alpha(reticle), 0.0);
+    }
+
+    /// `[ours]` The Minimal HUD keeps the target readout off; without it the
+    /// readout goes out as before.
+    #[test]
+    fn minimal_hud_hides_the_target_readout() {
+        let target = HudTarget {
+            id: 9,
+            name: "Target".into(),
+            health_fraction: 0.45,
+            relation: -1,
+            team0: false,
+            shield: None,
+        };
+        let mut m = model();
+        m.reticle = Some(-1);
+        m.target = Some(target);
+        m.minimal = true;
+        let mut hud = crate::hud_tree::fixture::target_hud();
+        feed(&mut hud, &m, &|_| false);
+        assert_eq!(hud.last("player1.weapon1.target.healthFraction"), None);
+
+        m.minimal = false;
+        let mut hud = crate::hud_tree::fixture::target_hud();
+        feed(&mut hud, &m, &|_| false);
+        assert_eq!(
+            hud.last("player1.weapon1.target.healthFraction"),
+            Some(&EventValue::Number(0.45)),
+        );
     }
 
     #[test]

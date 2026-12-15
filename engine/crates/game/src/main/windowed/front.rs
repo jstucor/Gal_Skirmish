@@ -1044,6 +1044,8 @@ impl App {
                 dialogue_volume: settings.dialogue_volume,
                 fps_counter: ui::menu::FpsCounter::from_index(settings.fps_counter),
                 network_meter: settings.network_meter,
+                minimal_hud: settings.minimal_hud,
+                spread_reticle: settings.spread_reticle,
                 player_name: self.profile.name.clone(),
                 team_size_pct: settings.team_size_pct,
                 reinforcements_pct: settings.reinforcement_pct,
@@ -1956,6 +1958,8 @@ impl App {
             MenuAction::SetDialogueVolume(v) => s.dialogue_volume = v.clamp(0.0, 1.0),
             MenuAction::SetFpsCounter(v) => s.fps_counter = v as u8,
             MenuAction::SetNetworkMeter(on) => s.network_meter = on,
+            MenuAction::SetMinimalHud(on) => s.minimal_hud = on,
+            MenuAction::SetSpreadReticle(on) => s.spread_reticle = on,
             MenuAction::SetAutoQuality(on) => s.auto_quality = on,
             MenuAction::SetWindowMode(mode) => {
                 self.set_window_mode(mode);

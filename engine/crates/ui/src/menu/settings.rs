@@ -69,6 +69,8 @@ impl SettingsPage {
                 WindowMode,
                 Viewpoint,
                 Fov,
+                MinimalHud,
+                SpreadReticle,
                 GraphicsQuality,
                 AutoQuality,
                 TerrainLod,

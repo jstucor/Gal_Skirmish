@@ -83,6 +83,8 @@ pub(super) fn persist_host(
         MenuAction::SetDialogueVolume(v) => profile.settings.dialogue_volume = v.clamp(0.0, 1.0),
         MenuAction::SetFpsCounter(v) => profile.settings.fps_counter = v as u8,
         MenuAction::SetNetworkMeter(on) => profile.settings.network_meter = on,
+        MenuAction::SetMinimalHud(on) => profile.settings.minimal_hud = on,
+        MenuAction::SetSpreadReticle(on) => profile.settings.spread_reticle = on,
         MenuAction::SetAutoQuality(on) => profile.settings.auto_quality = on,
         MenuAction::ToggleTerrainLod => {
             profile.settings.terrain_lod = !profile.settings.terrain_lod
