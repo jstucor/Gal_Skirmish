@@ -20,6 +20,7 @@
 //! and is PROVISIONAL until playtested; replace: the Strike Team playtest
 //! tuning pass.
 
+use crate::fmath::FloatExt;
 use crate::unit::{SlotSpec, UnitClass};
 use crate::weapon::WeaponClass;
 
@@ -99,7 +100,7 @@ impl WeaponMods {
     /// `zoom`, which the last optic sets (a weapon has one optic).
     pub fn apply(&self, w: &mut WeaponClass) {
         if let Some(z) = self.zoom {
-            let z = z.max(1.0);
+            let z = z.fmax(1.0);
             w.zoom_max = z;
             w.zoom_min = z;
             w.zoom_turn_div = [z, z];
@@ -158,14 +159,14 @@ impl Default for SoldierMods {
 
 impl SoldierMods {
     pub fn apply(&self, c: &mut UnitClass) {
-        c.max_health = (c.max_health + self.max_health).max(1.0);
+        c.max_health = (c.max_health + self.max_health).fmax(1.0);
         let k = &mut c.consts;
         k.max_speed *= self.speed;
         k.max_strafe_speed *= self.speed;
         k.energy_drain_sprint *= self.sprint_energy;
         k.energy_restore *= self.energy_restore;
         k.energy_restore_idle *= self.energy_restore;
-        k.energy_bar = (k.energy_bar + self.energy_bar).max(0.0);
+        k.energy_bar = (k.energy_bar + self.energy_bar).fmax(0.0);
         k.immune_to_mines |= self.immune_to_mines;
         if self.extra_clips > 0 {
             if c.total_clips > 0 {
@@ -500,19 +501,18 @@ pub fn build(
             clips,
         });
     }
-    let mut ch1 = 0u8;
-    for i in [loadout.lethal, loadout.tactical, loadout.field]
+    for (ch1, i) in [loadout.lethal, loadout.tactical, loadout.field]
         .into_iter()
         .flatten()
+        .enumerate()
     {
         let w = def(i)?;
         slots.push(SlotSpec {
-            slot: ch1,
+            slot: ch1 as u8,
             channel: 1,
             weapon_class: w.class,
             clips: w.clips,
         });
-        ch1 += 1;
     }
 
     let mut class = base.clone();
