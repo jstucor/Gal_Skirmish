@@ -1,0 +1,1145 @@
+//! `[ours]` The loadout screen: one soldier built slot by slot, Cold War
+//! style (`docs/game-plan.md`, Strike Team; the approved mockups of
+//! 2026-12-16). Two pages: the loadout (primary, secondary, lethal,
+//! tactical, field ability, three passives, the soldier beside them) and
+//! the gunsmith (one weapon's attachment slots and the stats they move).
+//!
+//! Pure presentation, like `crate::spawn`: [`LoadoutScreen`] is filled by
+//! the game layer from `core::loadout` (names, what each pick does, the
+//! stats before and after), and [`navigate`] turns a pad or keyboard input
+//! into the new cursor and the [`LoadoutAction`]s the game layer applies.
+//! The screen is menu state, not sim state: Strike Team locks the loadout
+//! before the match, and Conquest sends it with the respawn.
+//!
+//! Every size is in shell units (1/448 of the menu height) and every text
+//! takes its role from `crate::typography`.
+
+use crate::typography::{
+    self, BODY, HELP, ITEM, LIST, TITLE, TextStyle, Tint, egui_color, egui_font, tint,
+};
+use egui::{Align2, Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2};
+
+/// What a row of the loadout page holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotKind {
+    Primary,
+    Secondary,
+    Lethal,
+    Tactical,
+    Field,
+    Passive,
+}
+
+impl SlotKind {
+    /// A weapon row opens the gunsmith.
+    pub fn has_gunsmith(self) -> bool {
+        matches!(self, SlotKind::Primary | SlotKind::Secondary)
+    }
+}
+
+/// One row of the loadout page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlotRow {
+    pub kind: SlotKind,
+    /// "Primary", "Passive 2".
+    pub label: String,
+    /// The pick: "DC-15S Carbine", "Recon Droid".
+    pub name: String,
+    /// A short line beside the label: "x2", "Recharges 60 s".
+    pub detail: String,
+    /// A weapon's attachments fitted and its cap.
+    pub attachments: Option<(u8, u8)>,
+    /// The mode keeps this slot at its default (Conquest's base units).
+    pub locked: bool,
+}
+
+/// One stat bar. `base` and `value` are 0..1 of the bar: the stock
+/// weapon's and the fitted one's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stat {
+    pub name: String,
+    pub base: f32,
+    pub value: f32,
+}
+
+impl Stat {
+    pub fn new(name: &str, base: f32, value: f32) -> Stat {
+        Stat {
+            name: name.into(),
+            base,
+            value,
+        }
+    }
+}
+
+/// One attachment the gunsmith offers in its current slot.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttachmentOption {
+    pub name: String,
+    /// What it does, each better (`true`) or worse: ("Range", true).
+    pub effects: Vec<(String, bool)>,
+    pub equipped: bool,
+    pub locked: bool,
+}
+
+/// One of the weapon's attachment slots: its name and what is in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GunsmithSlot {
+    pub name: String,
+    pub equipped: Option<String>,
+}
+
+/// The gunsmith page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gunsmith {
+    /// The loadout row being fitted.
+    pub row: usize,
+    pub weapon: String,
+    pub slots: Vec<GunsmithSlot>,
+    pub slot: usize,
+    /// The current slot's options; the game layer refills them when the
+    /// slot changes.
+    pub options: Vec<AttachmentOption>,
+    pub cursor: usize,
+    pub stats: Vec<Stat>,
+    pub cap: u8,
+}
+
+/// The whole screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoadoutScreen {
+    /// "Strike Team", "Conquest".
+    pub mode: String,
+    /// 0 Republic, 1 CIS: the accent.
+    pub side: usize,
+    pub side_name: String,
+    pub loadout_name: String,
+    /// Saved loadouts and the one shown.
+    pub tabs: usize,
+    pub tab: usize,
+    pub rows: Vec<SlotRow>,
+    pub cursor: usize,
+    /// The soldier the loadout is worn by, and a note under it.
+    pub unit_name: String,
+    pub unit_note: String,
+    pub soldier_stats: Vec<Stat>,
+    pub gunsmith: Option<Gunsmith>,
+    /// When the loadout is fixed: "Locked In When The Match Starts".
+    pub lock_note: String,
+    /// The help line: (button, what it does).
+    pub prompts: Vec<(String, String)>,
+}
+
+/// One frame's input, menu style (edges, not held).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LoadoutInput {
+    pub up: bool,
+    pub down: bool,
+    /// LB / RB: the loadout tabs, or the gunsmith's slots.
+    pub prev: bool,
+    pub next: bool,
+    /// A: edit the row, or equip.
+    pub accept: bool,
+    /// X: the gunsmith, or remove.
+    pub alt: bool,
+    /// B.
+    pub back: bool,
+}
+
+/// What the game layer does with a frame's input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoadoutAction {
+    /// Open the picker for this row (a weapon, an item, a passive).
+    Edit(usize),
+    /// Open the gunsmith on this weapon row.
+    OpenGunsmith(usize),
+    /// The gunsmith moved to this slot: refill its options.
+    GunsmithSlot(usize),
+    Equip {
+        slot: usize,
+        option: usize,
+    },
+    Remove {
+        slot: usize,
+    },
+    CloseGunsmith,
+    SelectTab(usize),
+    /// Leave the screen.
+    Back,
+}
+
+fn step(cur: usize, len: usize, up: bool, down: bool) -> usize {
+    if len == 0 {
+        return 0;
+    }
+    match (up, down) {
+        (true, false) => (cur + len - 1) % len,
+        (false, true) => (cur + 1) % len,
+        _ => cur.min(len - 1),
+    }
+}
+
+/// Move the screen by `input`: the new screen and what to do.
+pub fn navigate(m: &LoadoutScreen, input: LoadoutInput) -> (LoadoutScreen, Vec<LoadoutAction>) {
+    let mut m = m.clone();
+    let mut out = Vec::new();
+    if let Some(g) = &mut m.gunsmith {
+        if input.back {
+            m.gunsmith = None;
+            out.push(LoadoutAction::CloseGunsmith);
+            return (m, out);
+        }
+        let slot = step(g.slot, g.slots.len(), input.prev, input.next);
+        if slot != g.slot {
+            g.slot = slot;
+            g.cursor = 0;
+            out.push(LoadoutAction::GunsmithSlot(slot));
+            return (m, out);
+        }
+        g.cursor = step(g.cursor, g.options.len(), input.up, input.down);
+        if input.accept && g.options.get(g.cursor).is_some_and(|o| !o.locked) {
+            out.push(LoadoutAction::Equip {
+                slot: g.slot,
+                option: g.cursor,
+            });
+        }
+        if input.alt && g.slots.get(g.slot).is_some_and(|s| s.equipped.is_some()) {
+            out.push(LoadoutAction::Remove { slot: g.slot });
+        }
+        return (m, out);
+    }
+    if input.back {
+        out.push(LoadoutAction::Back);
+        return (m, out);
+    }
+    let tab = step(m.tab, m.tabs, input.prev, input.next);
+    if tab != m.tab {
+        m.tab = tab;
+        out.push(LoadoutAction::SelectTab(tab));
+    }
+    m.cursor = step(m.cursor, m.rows.len(), input.up, input.down);
+    if let Some(row) = m.rows.get(m.cursor) {
+        if input.accept && !row.locked {
+            out.push(LoadoutAction::Edit(m.cursor));
+        }
+        if input.alt && row.kind.has_gunsmith() && row.attachments.is_some_and(|(_, cap)| cap > 0) {
+            out.push(LoadoutAction::OpenGunsmith(m.cursor));
+        }
+    }
+    (m, out)
+}
+
+// ── Drawing ──────────────────────────────────────────────────────────────
+
+/// The screen's flat colours (shapes, not text): the hull behind it all,
+/// a panel, a panel's edge.
+const HULL: [u8; 3] = [21, 28, 34];
+const PANEL: [u8; 4] = [233, 236, 236, 14];
+const EDGE: [u8; 4] = [233, 236, 236, 40];
+
+fn rgba(c: [u8; 4]) -> Color32 {
+    Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])
+}
+
+fn faded(t: Tint, alpha: f32) -> Color32 {
+    egui_color((t.0, t.1 * alpha))
+}
+
+/// The page's frame in shell units: `at(x, y)` is a point, `u(v)` a length.
+struct Frame {
+    origin: Pos2,
+    ppu: f32,
+    /// The width in units.
+    w: f32,
+    h: f32,
+}
+
+impl Frame {
+    fn new(ctx: &egui::Context) -> Frame {
+        let r = ctx.content_rect();
+        let ppu = typography::points_per_unit(ctx);
+        Frame {
+            origin: r.min,
+            ppu,
+            w: r.width() / ppu,
+            h: r.height() / ppu,
+        }
+    }
+    fn at(&self, x: f32, y: f32) -> Pos2 {
+        self.origin + Vec2::new(x, y) * self.ppu
+    }
+    fn u(&self, v: f32) -> f32 {
+        v * self.ppu
+    }
+    fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
+        Rect::from_min_size(self.at(x, y), Vec2::new(w, h) * self.ppu)
+    }
+}
+
+/// `s` in `style` and `tint` at `pos`, its case applied.
+fn text(
+    p: &Painter,
+    ctx: &egui::Context,
+    pos: Pos2,
+    align: Align2,
+    style: &TextStyle,
+    tint: Tint,
+    s: &str,
+) -> Rect {
+    p.text(
+        pos,
+        align,
+        style.case.apply(s),
+        egui_font(ctx, style),
+        egui_color(tint),
+    )
+}
+
+/// `s` wrapped to `width` points, its case applied; returns its height.
+fn wrapped(
+    p: &Painter,
+    ctx: &egui::Context,
+    pos: Pos2,
+    width: f32,
+    style: &TextStyle,
+    tint: Tint,
+    s: &str,
+) -> f32 {
+    // The font first: `egui_font` reads the context, which `fonts_mut`
+    // holds locked.
+    let font = egui_font(ctx, style);
+    let s = style.case.apply(s).into_owned();
+    let galley = ctx.fonts_mut(|f| f.layout(s, font, egui_color(tint), width));
+    let h = galley.size().y;
+    p.galley(pos, galley, egui_color(tint));
+    h
+}
+
+fn backdrop(p: &Painter, f: &Frame, side: usize) {
+    let full = f.rect(0.0, 0.0, f.w, f.h);
+    p.rect_filled(full, 0.0, Color32::from_rgb(HULL[0], HULL[1], HULL[2]));
+    // A cool glow behind the soldier and a darker floor.
+    let accent = tint::LOADOUT_SIDES[side.min(1)];
+    let mut mesh = egui::Mesh::default();
+    let top = faded(accent, 0.10);
+    let bottom = Color32::from_rgba_unmultiplied(0, 0, 0, 120);
+    mesh.colored_vertex(full.left_top(), top);
+    mesh.colored_vertex(full.right_top(), Color32::TRANSPARENT);
+    mesh.colored_vertex(full.right_bottom(), bottom);
+    mesh.colored_vertex(full.left_bottom(), bottom);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    p.add(Shape::mesh(mesh));
+    // Hairlines framing the content band.
+    let edge = Stroke::new(1.0_f32, rgba(EDGE));
+    p.line_segment([f.at(20.0, 54.0), f.at(f.w - 20.0, 54.0)], edge);
+    p.line_segment([f.at(20.0, f.h - 40.0), f.at(f.w - 20.0, f.h - 40.0)], edge);
+}
+
+fn header(p: &Painter, ctx: &egui::Context, f: &Frame, accent: Tint, crumb: &str, title: &str) {
+    p.rect_filled(f.rect(20.0, 16.0, 3.0, 32.0), 0.0, egui_color(accent));
+    text(
+        p,
+        ctx,
+        f.at(30.0, 14.0),
+        Align2::LEFT_TOP,
+        &LIST,
+        tint::LOADOUT_DIM,
+        crumb,
+    );
+    text(
+        p,
+        ctx,
+        f.at(30.0, 27.0),
+        Align2::LEFT_TOP,
+        &TITLE,
+        tint::BODY,
+        title,
+    );
+}
+
+fn prompts(p: &Painter, ctx: &egui::Context, f: &Frame, items: &[(String, String)]) {
+    let mut x = 24.0;
+    let y = f.h - 22.0;
+    for (key, what) in items {
+        let c = f.at(x + 8.0, y);
+        let kw = if key.chars().count() > 1 { 11.0 } else { 8.0 };
+        p.rect_stroke(
+            Rect::from_center_size(
+                c + Vec2::new(f.u(kw - 8.0), 0.0),
+                Vec2::new(f.u(kw * 2.0), f.u(16.0)),
+            ),
+            f.u(8.0),
+            Stroke::new(f.u(1.2), egui_color(tint::HELP)),
+            egui::StrokeKind::Inside,
+        );
+        text(
+            p,
+            ctx,
+            c + Vec2::new(f.u(kw - 8.0), 0.0),
+            Align2::CENTER_CENTER,
+            &LIST,
+            tint::HELP,
+            key,
+        );
+        let r = text(
+            p,
+            ctx,
+            f.at(x + 2.0 * kw + 4.0, y),
+            Align2::LEFT_CENTER,
+            &HELP,
+            tint::HELP,
+            what,
+        );
+        x += 2.0 * kw + 4.0 + r.width() / f.ppu + 18.0;
+    }
+}
+
+fn bar(p: &Painter, f: &Frame, x: f32, y: f32, w: f32, s: &Stat) {
+    let h = 4.0;
+    p.rect_filled(f.rect(x, y, w, h), 0.0, rgba(PANEL));
+    let base = s.base.clamp(0.0, 1.0);
+    let value = s.value.clamp(0.0, 1.0);
+    let lo = base.min(value);
+    p.rect_filled(f.rect(x, y, w * lo, h), 0.0, egui_color(tint::BODY));
+    if value > base {
+        p.rect_filled(
+            f.rect(x + w * base, y, w * (value - base), h),
+            0.0,
+            egui_color(tint::LOADOUT_GOOD),
+        );
+    } else if value < base {
+        p.rect_filled(
+            f.rect(x + w * value, y, w * (base - value), h),
+            0.0,
+            egui_color(tint::LOADOUT_BAD),
+        );
+    }
+}
+
+fn stats(p: &Painter, ctx: &egui::Context, f: &Frame, x: f32, mut y: f32, w: f32, list: &[Stat]) {
+    for s in list {
+        text(
+            p,
+            ctx,
+            f.at(x, y),
+            Align2::LEFT_TOP,
+            &LIST,
+            tint::LOADOUT_DIM,
+            &s.name,
+        );
+        let d = ((s.value - s.base) * 100.0).round() as i32;
+        if d != 0 {
+            let (t, sign) = if d > 0 {
+                (tint::LOADOUT_GOOD, "+")
+            } else {
+                (tint::LOADOUT_BAD, "")
+            };
+            text(
+                p,
+                ctx,
+                f.at(x + w, y),
+                Align2::RIGHT_TOP,
+                &LIST,
+                t,
+                &format!("{sign}{d}"),
+            );
+        }
+        bar(p, f, x, y + 17.0, w, s);
+        y += 30.0;
+    }
+}
+
+/// A plain armoured soldier standing at `(cx, foot)`, `h` units tall: the
+/// stand-in until the screen draws the class's own model.
+fn soldier(p: &Painter, f: &Frame, cx: f32, foot: f32, h: f32, accent: Tint) {
+    let k = h / 100.0;
+    let pt = |x: f32, y: f32| f.at(cx + x * k, foot - h + y * k);
+    let armor = Color32::from_rgb(214, 219, 221);
+    let shade = Color32::from_rgb(150, 158, 163);
+    let poly = |pts: &[(f32, f32)], c: Color32| {
+        p.add(Shape::convex_polygon(
+            pts.iter().map(|&(x, y)| pt(x, y)).collect(),
+            c,
+            Stroke::NONE,
+        ));
+    };
+    // Floor ring.
+    p.add(Shape::ellipse_filled(
+        pt(0.0, 100.0),
+        Vec2::new(f.u(30.0 * k), f.u(5.0 * k)),
+        faded(accent, 0.25),
+    ));
+    // Legs.
+    poly(
+        &[(-11.0, 52.0), (-2.0, 52.0), (-3.0, 98.0), (-12.0, 98.0)],
+        shade,
+    );
+    poly(
+        &[(2.0, 52.0), (11.0, 52.0), (12.0, 98.0), (3.0, 98.0)],
+        shade,
+    );
+    poly(
+        &[(-11.0, 70.0), (-2.0, 70.0), (-2.5, 76.0), (-11.0, 76.0)],
+        armor,
+    );
+    poly(
+        &[(2.0, 70.0), (11.0, 70.0), (11.0, 76.0), (2.5, 76.0)],
+        armor,
+    );
+    // Torso and belt.
+    poly(
+        &[(-14.0, 20.0), (14.0, 20.0), (12.0, 48.0), (-12.0, 48.0)],
+        armor,
+    );
+    poly(
+        &[(-12.0, 46.0), (12.0, 46.0), (11.0, 54.0), (-11.0, 54.0)],
+        shade,
+    );
+    // Arms, the right one bringing a carbine across.
+    poly(
+        &[(-20.0, 21.0), (-14.0, 21.0), (-15.0, 44.0), (-21.0, 44.0)],
+        armor,
+    );
+    poly(
+        &[(14.0, 21.0), (20.0, 21.0), (17.0, 40.0), (11.0, 40.0)],
+        armor,
+    );
+    poly(
+        &[(-24.0, 36.0), (22.0, 30.0), (23.0, 34.0), (-23.0, 41.0)],
+        Color32::from_rgb(40, 44, 48),
+    );
+    // Helmet and visor.
+    p.circle_filled(pt(0.0, 10.0), f.u(9.5 * k), armor);
+    poly(
+        &[(-7.0, 9.0), (7.0, 9.0), (7.0, 12.0), (-7.0, 12.0)],
+        Color32::from_rgb(30, 34, 38),
+    );
+    poly(
+        &[(-1.6, 11.0), (1.6, 11.0), (1.6, 18.0), (-1.6, 18.0)],
+        Color32::from_rgb(30, 34, 38),
+    );
+    // The side's markings.
+    poly(
+        &[(-14.0, 24.0), (-4.0, 24.0), (-4.0, 27.0), (-14.0, 27.0)],
+        egui_color(accent),
+    );
+    poly(
+        &[(-20.0, 23.0), (-14.0, 23.0), (-14.0, 27.0), (-20.0, 27.0)],
+        egui_color(accent),
+    );
+}
+
+/// A blaster carbine side-on, `w` units long, its muzzle to the right;
+/// returns where each attachment slot sits (optic, muzzle, grip, stock,
+/// magazine).
+fn carbine(p: &Painter, f: &Frame, x: f32, y: f32, w: f32) -> [Pos2; 5] {
+    let k = w / 100.0;
+    let pt = |a: f32, b: f32| f.at(x + a * k, y + b * k);
+    let dark = Color32::from_rgb(52, 58, 64);
+    let mid = Color32::from_rgb(86, 94, 101);
+    let poly = |pts: &[(f32, f32)], c: Color32| {
+        p.add(Shape::convex_polygon(
+            pts.iter().map(|&(a, b)| pt(a, b)).collect(),
+            c,
+            Stroke::new(1.0_f32, rgba(EDGE)),
+        ));
+    };
+    poly(&[(0.0, 2.0), (18.0, 0.0), (20.0, 8.0), (2.0, 12.0)], mid); // stock
+    poly(
+        &[(18.0, -2.0), (66.0, -2.0), (66.0, 8.0), (18.0, 8.0)],
+        dark,
+    ); // body
+    poly(&[(66.0, 0.0), (94.0, 0.0), (94.0, 5.0), (66.0, 5.0)], mid); // barrel
+    poly(
+        &[(94.0, -1.0), (100.0, -1.0), (100.0, 6.0), (94.0, 6.0)],
+        dark,
+    ); // muzzle
+    poly(&[(36.0, 8.0), (44.0, 8.0), (46.0, 26.0), (38.0, 26.0)], mid); // magazine
+    poly(
+        &[(26.0, 8.0), (32.0, 8.0), (29.0, 20.0), (23.0, 20.0)],
+        dark,
+    ); // grip
+    poly(&[(56.0, 5.0), (62.0, 5.0), (62.0, 15.0), (56.0, 15.0)], mid); // fore grip
+    poly(
+        &[(34.0, -9.0), (54.0, -9.0), (54.0, -3.0), (34.0, -3.0)],
+        mid,
+    ); // optic
+    [
+        pt(44.0, -6.0),
+        pt(97.0, 2.5),
+        pt(59.0, 12.0),
+        pt(10.0, 5.0),
+        pt(41.0, 20.0),
+    ]
+}
+
+fn row_panel(p: &Painter, f: &Frame, r: Rect, selected: bool, accent: Tint) {
+    if selected {
+        p.rect_filled(r, 0.0, faded(accent, 0.16));
+        p.rect_stroke(
+            r,
+            0.0,
+            Stroke::new(1.0_f32, faded(accent, 0.8)),
+            egui::StrokeKind::Inside,
+        );
+        p.rect_filled(
+            Rect::from_min_size(r.min, Vec2::new(f.u(3.0), r.height())),
+            0.0,
+            egui_color(accent),
+        );
+    } else {
+        p.rect_filled(r, 0.0, rgba(PANEL));
+    }
+}
+
+fn draw_loadout_page(p: &Painter, ctx: &egui::Context, f: &Frame, m: &LoadoutScreen) {
+    let accent = tint::LOADOUT_ACCENT;
+    let side = tint::LOADOUT_SIDES[m.side.min(1)];
+    header(
+        p,
+        ctx,
+        f,
+        side,
+        &format!("{}  /  {}  /  Create A Loadout", m.mode, m.side_name),
+        &m.loadout_name,
+    );
+    // Loadout tabs.
+    for i in 0..m.tabs {
+        let x = f.w - 20.0 - (m.tabs - i) as f32 * 26.0;
+        let r = f.rect(x, 22.0, 22.0, 20.0);
+        if i == m.tab {
+            p.rect_filled(r, 0.0, faded(accent, 0.9));
+        } else {
+            p.rect_stroke(
+                r,
+                0.0,
+                Stroke::new(1.0_f32, rgba(EDGE)),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let t = if i == m.tab {
+            tint::BODY
+        } else {
+            tint::LOADOUT_DIM
+        };
+        text(
+            p,
+            ctx,
+            r.center(),
+            Align2::CENTER_CENTER,
+            &LIST,
+            t,
+            &(i + 1).to_string(),
+        );
+    }
+
+    // The slots.
+    let (x, w) = (20.0, 250.0);
+    let mut y = 62.0;
+    for (i, row) in m.rows.iter().enumerate() {
+        let tall = row.kind.has_gunsmith();
+        let h = if tall { 42.0 } else { 40.0 };
+        let r = f.rect(x, y, w, h - 3.0);
+        let sel = i == m.cursor;
+        row_panel(p, f, r, sel, accent);
+        text(
+            p,
+            ctx,
+            f.at(x + 10.0, y + 3.0),
+            Align2::LEFT_TOP,
+            &LIST,
+            tint::LOADOUT_DIM,
+            &row.label,
+        );
+        let name_tint = if row.locked { tint::DIMMED } else { tint::BODY };
+        text(
+            p,
+            ctx,
+            f.at(x + 10.0, y + 18.0),
+            Align2::LEFT_TOP,
+            &BODY,
+            name_tint,
+            &row.name,
+        );
+        let right = if row.locked {
+            "Locked"
+        } else {
+            row.detail.as_str()
+        };
+        text(
+            p,
+            ctx,
+            f.at(x + w - 8.0, y + 3.0),
+            Align2::RIGHT_TOP,
+            &LIST,
+            tint::LOADOUT_DIM,
+            right,
+        );
+        if let Some((n, cap)) = row.attachments {
+            for k in 0..cap {
+                let c = f.at(x + w - 12.0 - (cap - 1 - k) as f32 * 10.0, y + 28.0);
+                if k < n {
+                    p.rect_filled(
+                        Rect::from_center_size(c, Vec2::splat(f.u(6.0))),
+                        0.0,
+                        egui_color(accent),
+                    );
+                } else {
+                    p.rect_stroke(
+                        Rect::from_center_size(c, Vec2::splat(f.u(6.0))),
+                        0.0,
+                        Stroke::new(1.0_f32, egui_color(tint::LOADOUT_DIM)),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+        }
+        y += h;
+    }
+
+    // The soldier.
+    let right_x = f.w - 210.0;
+    let cx = (x + w + right_x) * 0.5;
+    soldier(p, f, cx, f.h - 58.0, (f.h - 130.0).min(320.0), side);
+
+    // The unit and its stats.
+    let rw = 190.0;
+    p.rect_filled(f.rect(right_x, 62.0, rw, 4.0), 0.0, egui_color(side));
+    text(
+        p,
+        ctx,
+        f.at(right_x, 72.0),
+        Align2::LEFT_TOP,
+        &ITEM,
+        tint::BODY,
+        &m.unit_name,
+    );
+    let note_h = wrapped(
+        p,
+        ctx,
+        f.at(right_x, 98.0),
+        f.u(rw),
+        &LIST,
+        tint::LOADOUT_DIM,
+        &m.unit_note,
+    ) / f.ppu;
+    stats(p, ctx, f, right_x, 108.0 + note_h, rw, &m.soldier_stats);
+
+    text(
+        p,
+        ctx,
+        f.at(f.w - 24.0, f.h - 22.0),
+        Align2::RIGHT_CENTER,
+        &LIST,
+        accent,
+        &m.lock_note,
+    );
+}
+
+fn draw_gunsmith_page(
+    p: &Painter,
+    ctx: &egui::Context,
+    f: &Frame,
+    m: &LoadoutScreen,
+    g: &Gunsmith,
+) {
+    let accent = tint::LOADOUT_ACCENT;
+    let side = tint::LOADOUT_SIDES[m.side.min(1)];
+    let what = m.rows.get(g.row).map_or("Weapon", |r| r.label.as_str());
+    header(
+        p,
+        ctx,
+        f,
+        side,
+        &format!("{}  /  {}  /  Gunsmith", m.loadout_name, what),
+        &g.weapon,
+    );
+
+    // The slots across the top, LB / RB.
+    let mut sx = f.w - 20.0;
+    for (i, s) in g.slots.iter().enumerate().rev() {
+        let width = 78.0;
+        sx -= width + 4.0;
+        let r = f.rect(sx, 22.0, width, 20.0);
+        if i == g.slot {
+            p.rect_filled(r, 0.0, faded(accent, 0.9));
+        } else {
+            p.rect_stroke(
+                r,
+                0.0,
+                Stroke::new(1.0_f32, rgba(EDGE)),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let t = if i == g.slot {
+            tint::BODY
+        } else {
+            tint::LOADOUT_DIM
+        };
+        text(p, ctx, r.center(), Align2::CENTER_CENTER, &LIST, t, &s.name);
+    }
+
+    // The current slot's options.
+    let (x, w) = (20.0, 250.0);
+    let slot_name = g.slots.get(g.slot).map_or("", |s| s.name.as_str());
+    text(
+        p,
+        ctx,
+        f.at(x, 62.0),
+        Align2::LEFT_TOP,
+        &ITEM,
+        accent,
+        slot_name,
+    );
+    let mut y = 90.0;
+    for (i, o) in g.options.iter().enumerate() {
+        let h = 46.0;
+        let r = f.rect(x, y, w, h - 4.0);
+        row_panel(p, f, r, i == g.cursor, accent);
+        let name_tint = if o.locked { tint::DIMMED } else { tint::BODY };
+        text(
+            p,
+            ctx,
+            f.at(x + 10.0, y + 4.0),
+            Align2::LEFT_TOP,
+            &BODY,
+            name_tint,
+            &o.name,
+        );
+        if o.equipped {
+            text(
+                p,
+                ctx,
+                f.at(x + w - 8.0, y + 6.0),
+                Align2::RIGHT_TOP,
+                &LIST,
+                accent,
+                "Equipped",
+            );
+        } else if o.locked {
+            text(
+                p,
+                ctx,
+                f.at(x + w - 8.0, y + 6.0),
+                Align2::RIGHT_TOP,
+                &LIST,
+                tint::DIMMED,
+                "Locked",
+            );
+        }
+        let mut ex = x + 10.0;
+        for (e, good) in &o.effects {
+            let (t, sign) = if *good {
+                (tint::LOADOUT_GOOD, "+")
+            } else {
+                (tint::LOADOUT_BAD, "-")
+            };
+            let r = text(
+                p,
+                ctx,
+                f.at(ex, y + 25.0),
+                Align2::LEFT_TOP,
+                &LIST,
+                t,
+                &format!("{sign}{e}"),
+            );
+            ex += r.width() / f.ppu + 10.0;
+        }
+        y += h;
+    }
+
+    // The weapon and what sits in each slot.
+    let right_x = f.w - 210.0;
+    let gw = (right_x - (x + w) - 60.0).min(420.0);
+    let gx = x + w + 30.0;
+    let gy = f.h * 0.5 - 10.0;
+    let nodes = carbine(p, f, gx, gy, gw);
+    for (i, s) in g.slots.iter().enumerate() {
+        let Some(&node) = nodes.get(i) else { continue };
+        // The optic's callout above the gun, the rest below on two levels
+        // so neighbours do not meet.
+        let above = i == 0;
+        let depth = if i == 1 || i == 4 { 2.0 } else { 1.0 };
+        let label = f.at(
+            (node.x - f.origin.x) / f.ppu,
+            if above {
+                gy - 40.0
+            } else {
+                gy + gw * 0.26 + depth * 34.0
+            },
+        );
+        let lit = i == g.slot;
+        let col = if lit {
+            egui_color(accent)
+        } else {
+            faded(tint::BODY, 0.5)
+        };
+        p.line_segment([node, label], Stroke::new(1.0_f32, col));
+        p.circle_filled(node, f.u(3.5), col);
+        let anchor = if above {
+            Align2::CENTER_BOTTOM
+        } else {
+            Align2::CENTER_TOP
+        };
+        let (style, t, s2) = match &s.equipped {
+            Some(e) => (&LIST, if lit { accent } else { tint::BODY }, e.as_str()),
+            None => (&LIST, tint::LOADOUT_DIM, "Empty"),
+        };
+        let r = text(p, ctx, label, anchor, style, t, s2);
+        let cap_pos = if above {
+            Pos2::new(r.center().x, r.top() - f.u(2.0))
+        } else {
+            Pos2::new(r.center().x, r.bottom() + f.u(2.0))
+        };
+        let cap_anchor = if above {
+            Align2::CENTER_BOTTOM
+        } else {
+            Align2::CENTER_TOP
+        };
+        text(
+            p,
+            ctx,
+            cap_pos,
+            cap_anchor,
+            &LIST,
+            tint::LOADOUT_DIM,
+            &s.name,
+        );
+    }
+
+    // Stats.
+    let rw = 190.0;
+    p.rect_filled(f.rect(right_x, 62.0, rw, 4.0), 0.0, egui_color(side));
+    text(
+        p,
+        ctx,
+        f.at(right_x, 72.0),
+        Align2::LEFT_TOP,
+        &ITEM,
+        tint::BODY,
+        "Weapon Stats",
+    );
+    stats(p, ctx, f, right_x, 104.0, rw, &g.stats);
+    let fitted = g.slots.iter().filter(|s| s.equipped.is_some()).count();
+    text(
+        p,
+        ctx,
+        f.at(f.w - 24.0, f.h - 22.0),
+        Align2::RIGHT_CENTER,
+        &LIST,
+        accent,
+        &format!("{fitted} Of {} Attachments", g.cap),
+    );
+}
+
+/// Draw the screen over the whole window.
+pub fn draw_loadout(ctx: &egui::Context, m: &LoadoutScreen) {
+    let p = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("loadout_screen"),
+    ));
+    let f = Frame::new(ctx);
+    backdrop(&p, &f, m.side);
+    match &m.gunsmith {
+        Some(g) => draw_gunsmith_page(&p, ctx, &f, m, g),
+        None => draw_loadout_page(&p, ctx, &f, m),
+    }
+    prompts(&p, ctx, &f, &m.prompts);
+}
+
+/// The approved mockup's Republic Breacher, for the headless capture and
+/// the tests until `loadout/content` fills the screen from the catalog.
+pub fn sample(gunsmith: bool) -> LoadoutScreen {
+    let row = |kind, label: &str, name: &str, detail: &str, att: Option<(u8, u8)>| SlotRow {
+        kind,
+        label: label.into(),
+        name: name.into(),
+        detail: detail.into(),
+        attachments: att,
+        locked: false,
+    };
+    let mut m = LoadoutScreen {
+        mode: "Strike Team".into(),
+        side: 0,
+        side_name: "Republic".into(),
+        loadout_name: "Breacher".into(),
+        tabs: 5,
+        tab: 0,
+        rows: vec![
+            row(
+                SlotKind::Primary,
+                "Primary",
+                "DC-15S Carbine",
+                "Carbine",
+                Some((5, 5)),
+            ),
+            row(
+                SlotKind::Secondary,
+                "Secondary",
+                "DC-17 Hand Blaster",
+                "Pistol",
+                Some((2, 3)),
+            ),
+            row(SlotKind::Lethal, "Lethal", "Thermal Detonator", "x2", None),
+            row(SlotKind::Tactical, "Tactical", "Flash Grenade", "x1", None),
+            row(
+                SlotKind::Field,
+                "Field Ability",
+                "Recon Droid",
+                "Recharges 60 s",
+                None,
+            ),
+            row(
+                SlotKind::Passive,
+                "Passive 1",
+                "Durasteel Plating",
+                "",
+                None,
+            ),
+            row(SlotKind::Passive, "Passive 2", "Quickdraw Drills", "", None),
+            row(SlotKind::Passive, "Passive 3", "Scavenger", "", None),
+        ],
+        cursor: 0,
+        unit_name: "Clone Trooper".into(),
+        unit_note: "Placeholder: Republic Commando model coming".into(),
+        soldier_stats: vec![
+            Stat::new("Health", 0.6, 0.72),
+            Stat::new("Speed", 0.62, 0.62),
+            Stat::new("Energy", 0.55, 0.55),
+        ],
+        gunsmith: None,
+        lock_note: "Locked In When The Match Starts".into(),
+        prompts: vec![
+            ("A".into(), "Edit Slot".into()),
+            ("X".into(), "Gunsmith".into()),
+            ("Y".into(), "Rename".into()),
+            ("B".into(), "Back".into()),
+        ],
+    };
+    if gunsmith {
+        let slot = |n: &str, e: &str| GunsmithSlot {
+            name: n.into(),
+            equipped: Some(e.into()),
+        };
+        let opt = |n: &str, fx: &[(&str, bool)], equipped| AttachmentOption {
+            name: n.into(),
+            effects: fx.iter().map(|(e, g)| (e.to_string(), *g)).collect(),
+            equipped,
+            locked: false,
+        };
+        m.gunsmith = Some(Gunsmith {
+            row: 0,
+            weapon: "DC-15S Carbine".into(),
+            slots: vec![
+                slot("Optic", "3x Holoscope"),
+                slot("Muzzle", "Flash Hider"),
+                slot("Grip", "Vertical Grip"),
+                slot("Stock", "Padded Stock"),
+                slot("Magazine", "Power Cell +20"),
+            ],
+            slot: 0,
+            options: vec![
+                opt("Iron Sights", &[("Aim Speed", true)], false),
+                opt("Reflex Sight", &[("Accuracy", true)], false),
+                opt(
+                    "3x Holoscope",
+                    &[("Range", true), ("Accuracy", true), ("Aim Speed", false)],
+                    true,
+                ),
+                opt(
+                    "8x Macroscope",
+                    &[("Range", true), ("Aim Speed", false), ("Mobility", false)],
+                    false,
+                ),
+            ],
+            cursor: 2,
+            stats: vec![
+                Stat::new("Damage", 0.55, 0.55),
+                Stat::new("Fire Rate", 0.7, 0.7),
+                Stat::new("Range", 0.5, 0.58),
+                Stat::new("Accuracy", 0.52, 0.64),
+                Stat::new("Recoil Control", 0.48, 0.6),
+                Stat::new("Aim Speed", 0.66, 0.57),
+                Stat::new("Mobility", 0.6, 0.6),
+            ],
+            cap: 5,
+        });
+        m.prompts = vec![
+            ("A".into(), "Equip".into()),
+            ("LB".into(), "Change Slot".into()),
+            ("X".into(), "Remove".into()),
+            ("B".into(), "Back To Loadout".into()),
+        ];
+    }
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(f: impl FnOnce(&mut LoadoutInput)) -> LoadoutInput {
+        let mut i = LoadoutInput::default();
+        f(&mut i);
+        i
+    }
+
+    #[test]
+    fn rows_wrap_and_edit() {
+        let m = sample(false);
+        let (m, a) = navigate(&m, press(|i| i.up = true));
+        assert_eq!(m.cursor, 7);
+        assert!(a.is_empty());
+        let (m, _) = navigate(&m, press(|i| i.down = true));
+        assert_eq!(m.cursor, 0);
+        let (_, a) = navigate(&m, press(|i| i.accept = true));
+        assert_eq!(a, vec![LoadoutAction::Edit(0)]);
+        let (_, a) = navigate(&m, press(|i| i.alt = true));
+        assert_eq!(a, vec![LoadoutAction::OpenGunsmith(0)]);
+        let (_, a) = navigate(&m, press(|i| i.back = true));
+        assert_eq!(a, vec![LoadoutAction::Back]);
+    }
+
+    #[test]
+    fn tabs_and_items_without_gunsmith() {
+        let mut m = sample(false);
+        let (n, a) = navigate(&m, press(|i| i.prev = true));
+        assert_eq!((n.tab, a), (4, vec![LoadoutAction::SelectTab(4)]));
+        m.cursor = 2; // Lethal: no gunsmith.
+        let (_, a) = navigate(&m, press(|i| i.alt = true));
+        assert!(a.is_empty());
+        m.rows[2].locked = true;
+        let (_, a) = navigate(&m, press(|i| i.accept = true));
+        assert!(a.is_empty());
+    }
+
+    #[test]
+    fn gunsmith_slots_equip_remove_close() {
+        let m = sample(true);
+        let (n, a) = navigate(&m, press(|i| i.next = true));
+        assert_eq!(a, vec![LoadoutAction::GunsmithSlot(1)]);
+        assert_eq!(n.gunsmith.as_ref().unwrap().cursor, 0);
+        let (_, a) = navigate(&m, press(|i| i.accept = true));
+        assert_eq!(a, vec![LoadoutAction::Equip { slot: 0, option: 2 }]);
+        let (_, a) = navigate(&m, press(|i| i.alt = true));
+        assert_eq!(a, vec![LoadoutAction::Remove { slot: 0 }]);
+        let (n, a) = navigate(&m, press(|i| i.back = true));
+        assert_eq!(a, vec![LoadoutAction::CloseGunsmith]);
+        assert!(n.gunsmith.is_none());
+    }
+
+    #[test]
+    fn draws_headless() {
+        for g in [false, true] {
+            let m = sample(g);
+            let ctx = egui::Context::default();
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 1080.0))),
+                ..Default::default()
+            };
+            let out = ctx.run(input, |ctx| draw_loadout(ctx, &m));
+            assert!(out.shapes.len() > 50);
+        }
+    }
+}
