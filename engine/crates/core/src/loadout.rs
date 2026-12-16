@@ -1,0 +1,904 @@
+//! Custom soldier loadouts (Strike Team and Conquest, `docs/game-plan.md`).
+//!
+//! OURS, not a disc system: a player builds one soldier from a pool of
+//! weapons, attachments and passives, in the Cold War layout — a primary with
+//! up to five attachments, a secondary with up to three, a lethal, a tactical,
+//! a field ability and three passives.
+//!
+//! Everything here is SETUP data, like `Sim::weapon_classes`: a loadout is
+//! turned into a [`UnitClass`] and a few attachment-modified
+//! [`WeaponClass`] clones before the round (Strike Team) or at a spawn
+//! (Conquest), and `step` never reads this module. A unit built from a
+//! loadout is an ordinary unit; what it took is hashed through its
+//! `UnitSpec` like any other. With no loadout nothing changes, so the stock
+//! game and its determinism pins are untouched.
+//!
+//! Attachments and passives are stats only for now (the maintainer,
+//! 2026-12-16: "Stats only for now"): every one is a set of factors and
+//! offsets on existing weapon and soldier fields, with no new behavior and
+//! no models. Every value they carry is content (`game` builds the catalog)
+//! and is PROVISIONAL until playtested; replace: the Strike Team playtest
+//! tuning pass.
+
+use crate::unit::{SlotSpec, UnitClass};
+use crate::weapon::WeaponClass;
+
+/// The primary's attachment slots, in the gunsmith's order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum AttachSlot {
+    Optic,
+    Muzzle,
+    Grip,
+    Stock,
+    Magazine,
+}
+
+impl AttachSlot {
+    pub const ALL: [AttachSlot; 5] = [
+        AttachSlot::Optic,
+        AttachSlot::Muzzle,
+        AttachSlot::Grip,
+        AttachSlot::Stock,
+        AttachSlot::Magazine,
+    ];
+}
+
+/// The most attachments each weapon takes (Cold War: five on the primary,
+/// three on the secondary).
+pub const PRIMARY_ATTACHMENTS: usize = 5;
+pub const SECONDARY_ATTACHMENTS: usize = 3;
+/// The passive slots.
+pub const PASSIVES: usize = 3;
+
+/// What an attachment does to the weapon it is fitted to. Factors are
+/// multiplied in (1.0 = no change), offsets added; `None` leaves the field.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WeaponMods {
+    /// The optic's magnification: sets `zoom_max` (and `zoom_min` to the
+    /// same, a single step) and the turn divisors with them.
+    pub zoom: Option<f32>,
+    /// Every `posture_spread` entry (hip and aimed accuracy).
+    pub spread: f32,
+    /// `spread_per_shot` (recoil bloom).
+    pub bloom: f32,
+    /// `spread_recover_rate` (recoil recovery).
+    pub recover: f32,
+    /// `rounds_per_clip`, added; the result is kept at one or more.
+    pub clip: i32,
+    /// `reload_time`.
+    pub reload: f32,
+    /// The round's `velocity` and `life_span` together: effective range.
+    pub range: f32,
+    /// The falloff's start (damage range); no effect on a round without one.
+    pub falloff: f32,
+    /// `ai_bubble_size`: how hard a bot that carries the weapon finds aiming.
+    pub ai_bubble: f32,
+    /// Removes the muzzle flash (suppressor, flash hider).
+    pub no_flash: bool,
+}
+
+impl Default for WeaponMods {
+    fn default() -> Self {
+        Self {
+            zoom: None,
+            spread: 1.0,
+            bloom: 1.0,
+            recover: 1.0,
+            clip: 0,
+            reload: 1.0,
+            range: 1.0,
+            falloff: 1.0,
+            ai_bubble: 1.0,
+            no_flash: false,
+        }
+    }
+}
+
+impl WeaponMods {
+    /// Fit these mods to `w`. Order-independent between attachments except
+    /// `zoom`, which the last optic sets (a weapon has one optic).
+    pub fn apply(&self, w: &mut WeaponClass) {
+        if let Some(z) = self.zoom {
+            let z = z.max(1.0);
+            w.zoom_max = z;
+            w.zoom_min = z;
+            w.zoom_turn_div = [z, z];
+        }
+        for row in &mut w.posture_spread {
+            for s in row {
+                *s *= self.spread;
+            }
+        }
+        w.spread_per_shot *= self.bloom;
+        w.spread_recover_rate *= self.recover;
+        if w.rounds_per_clip > 0 {
+            // A clip of zero is unlimited; an attachment never makes one.
+            let clip = w.rounds_per_clip as i64 + self.clip as i64;
+            w.rounds_per_clip = clip.max(1) as u32;
+        }
+        w.reload_time *= self.reload;
+        w.ordnance.velocity *= self.range;
+        if let Some(f) = &mut w.ordnance.falloff {
+            f.start_time *= self.falloff;
+        }
+        w.ai_bubble_size *= self.ai_bubble;
+        if self.no_flash {
+            w.flash = None;
+        }
+    }
+}
+
+/// What a passive does to the soldier. Factors multiply, offsets add.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SoldierMods {
+    pub max_health: f32,
+    pub speed: f32,
+    pub sprint_energy: f32,
+    pub energy_restore: f32,
+    pub energy_bar: f32,
+    /// Extra clips for every weapon the soldier carries (0 leaves an
+    /// unlimited weapon unlimited).
+    pub extra_clips: u32,
+    pub immune_to_mines: bool,
+}
+
+impl Default for SoldierMods {
+    fn default() -> Self {
+        Self {
+            max_health: 0.0,
+            speed: 1.0,
+            sprint_energy: 1.0,
+            energy_restore: 1.0,
+            energy_bar: 0.0,
+            extra_clips: 0,
+            immune_to_mines: false,
+        }
+    }
+}
+
+impl SoldierMods {
+    pub fn apply(&self, c: &mut UnitClass) {
+        c.max_health = (c.max_health + self.max_health).max(1.0);
+        let k = &mut c.consts;
+        k.max_speed *= self.speed;
+        k.max_strafe_speed *= self.speed;
+        k.energy_drain_sprint *= self.sprint_energy;
+        k.energy_restore *= self.energy_restore;
+        k.energy_restore_idle *= self.energy_restore;
+        k.energy_bar = (k.energy_bar + self.energy_bar).max(0.0);
+        k.immune_to_mines |= self.immune_to_mines;
+        if self.extra_clips > 0 {
+            if c.total_clips > 0 {
+                c.total_clips += self.extra_clips;
+            }
+            let slots: Vec<SlotSpec> = c
+                .slots
+                .iter()
+                .map(|s| SlotSpec {
+                    clips: if s.clips > 0 {
+                        s.clips + self.extra_clips
+                    } else {
+                        0
+                    },
+                    ..*s
+                })
+                .collect();
+            c.slots = slots.into();
+        }
+    }
+}
+
+/// One attachment in the catalog.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttachmentDef {
+    pub name: String,
+    pub slot: AttachSlot,
+    pub mods: WeaponMods,
+}
+
+/// One passive in the catalog.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PassiveDef {
+    pub name: String,
+    pub mods: SoldierMods,
+}
+
+/// What a weapon in the catalog is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WeaponRole {
+    Primary,
+    Secondary,
+    Lethal,
+    Tactical,
+    Field,
+}
+
+/// One weapon in the catalog: a `Sim::weapon_classes` entry the game layer
+/// registered, the slots it takes attachments in, and its clips.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WeaponDef {
+    pub name: String,
+    pub role: WeaponRole,
+    /// Index into `Sim::weapon_classes`.
+    pub class: usize,
+    pub clips: u32,
+    /// The attachment slots this weapon has (a pistol has no stock).
+    pub slots: Vec<AttachSlot>,
+}
+
+/// Everything a side's soldiers can be built from. Indices in a
+/// [`Loadout`] point into these lists.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Catalog {
+    pub weapons: Vec<WeaponDef>,
+    pub attachments: Vec<AttachmentDef>,
+    pub passives: Vec<PassiveDef>,
+}
+
+/// A weapon pick and the attachments on it (catalog indices).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Armed {
+    pub weapon: u16,
+    pub attachments: Vec<u16>,
+}
+
+/// One soldier as the player built it: catalog indices only, so it is
+/// small enough to send with the match setup or in the input log.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Loadout {
+    pub name: String,
+    pub primary: Armed,
+    pub secondary: Option<Armed>,
+    pub lethal: Option<u16>,
+    pub tactical: Option<u16>,
+    pub field: Option<u16>,
+    pub passives: Vec<u16>,
+}
+
+/// The slots a pool lets the player change. A locked slot keeps the
+/// pool's default (Conquest's base units).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Locks {
+    pub primary: bool,
+    pub attachments: bool,
+    pub secondary: bool,
+    pub lethal: bool,
+    pub tactical: bool,
+    pub field: bool,
+    pub passives: bool,
+}
+
+impl Locks {
+    pub const NONE: Locks = Locks {
+        primary: false,
+        attachments: false,
+        secondary: false,
+        lethal: false,
+        tactical: false,
+        field: false,
+        passives: false,
+    };
+}
+
+/// What one mode (or one Conquest role) offers: the catalog entries a
+/// player may take, the default soldier and which slots are locked.
+/// Strike Team: the whole catalog, nothing locked. Conquest: a role's
+/// short list, more locked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pool {
+    pub weapons: Vec<u16>,
+    pub attachments: Vec<u16>,
+    pub passives: Vec<u16>,
+    /// Attachments allowed per weapon; at most [`PRIMARY_ATTACHMENTS`].
+    pub max_attachments: usize,
+    /// Passive slots open; at most [`PASSIVES`].
+    pub max_passives: usize,
+    pub locks: Locks,
+    pub default: Loadout,
+}
+
+impl Pool {
+    /// Every entry of `catalog`, nothing locked.
+    pub fn open(catalog: &Catalog, default: Loadout) -> Pool {
+        Pool {
+            weapons: (0..catalog.weapons.len() as u16).collect(),
+            attachments: (0..catalog.attachments.len() as u16).collect(),
+            passives: (0..catalog.passives.len() as u16).collect(),
+            max_attachments: PRIMARY_ATTACHMENTS,
+            max_passives: PASSIVES,
+            locks: Locks::NONE,
+            default,
+        }
+    }
+}
+
+/// Why a loadout was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadoutError {
+    /// A catalog index past the end of its list.
+    Unknown,
+    /// The pool does not offer the pick.
+    NotInPool,
+    /// A weapon in a slot of another role (a grenade as the primary).
+    WrongRole,
+    /// An attachment for a slot the weapon does not have.
+    NoSuchSlot,
+    /// Two attachments in one slot.
+    SlotTaken,
+    TooManyAttachments,
+    TooManyPassives,
+    DuplicatePassive,
+    /// A locked slot that differs from the pool's default.
+    Locked,
+}
+
+impl Loadout {
+    /// Check `self` against `catalog` and `pool`.
+    pub fn validate(&self, catalog: &Catalog, pool: &Pool) -> Result<(), LoadoutError> {
+        let d = &pool.default;
+        let locks = pool.locks;
+        let weapon = |i: u16, role: WeaponRole| -> Result<&WeaponDef, LoadoutError> {
+            let w = catalog
+                .weapons
+                .get(i as usize)
+                .ok_or(LoadoutError::Unknown)?;
+            if w.role != role {
+                return Err(LoadoutError::WrongRole);
+            }
+            if !pool.weapons.contains(&i) {
+                return Err(LoadoutError::NotInPool);
+            }
+            Ok(w)
+        };
+        let armed = |a: &Armed, role: WeaponRole, cap: usize| -> Result<(), LoadoutError> {
+            let w = weapon(a.weapon, role)?;
+            if a.attachments.len() > cap.min(pool.max_attachments) {
+                return Err(LoadoutError::TooManyAttachments);
+            }
+            let mut taken: Vec<AttachSlot> = Vec::with_capacity(a.attachments.len());
+            for &i in &a.attachments {
+                let at = catalog
+                    .attachments
+                    .get(i as usize)
+                    .ok_or(LoadoutError::Unknown)?;
+                if !pool.attachments.contains(&i) {
+                    return Err(LoadoutError::NotInPool);
+                }
+                if !w.slots.contains(&at.slot) {
+                    return Err(LoadoutError::NoSuchSlot);
+                }
+                if taken.contains(&at.slot) {
+                    return Err(LoadoutError::SlotTaken);
+                }
+                taken.push(at.slot);
+            }
+            Ok(())
+        };
+        let item = |i: Option<u16>, role: WeaponRole| -> Result<(), LoadoutError> {
+            match i {
+                Some(i) => weapon(i, role).map(|_| ()),
+                None => Ok(()),
+            }
+        };
+
+        armed(&self.primary, WeaponRole::Primary, PRIMARY_ATTACHMENTS)?;
+        if let Some(s) = &self.secondary {
+            armed(s, WeaponRole::Secondary, SECONDARY_ATTACHMENTS)?;
+        }
+        item(self.lethal, WeaponRole::Lethal)?;
+        item(self.tactical, WeaponRole::Tactical)?;
+        item(self.field, WeaponRole::Field)?;
+        if self.passives.len() > pool.max_passives.min(PASSIVES) {
+            return Err(LoadoutError::TooManyPassives);
+        }
+        for (n, &p) in self.passives.iter().enumerate() {
+            if catalog.passives.get(p as usize).is_none() {
+                return Err(LoadoutError::Unknown);
+            }
+            if !pool.passives.contains(&p) {
+                return Err(LoadoutError::NotInPool);
+            }
+            if self.passives[..n].contains(&p) {
+                return Err(LoadoutError::DuplicatePassive);
+            }
+        }
+
+        fn attach(a: &Armed) -> &[u16] {
+            &a.attachments
+        }
+        let locked = (locks.primary && self.primary.weapon != d.primary.weapon)
+            || (locks.attachments
+                && (attach(&self.primary) != attach(&d.primary)
+                    || self.secondary.as_ref().map(attach) != d.secondary.as_ref().map(attach)))
+            || (locks.secondary
+                && self.secondary.as_ref().map(|s| s.weapon)
+                    != d.secondary.as_ref().map(|s| s.weapon))
+            || (locks.lethal && self.lethal != d.lethal)
+            || (locks.tactical && self.tactical != d.tactical)
+            || (locks.field && self.field != d.field)
+            || (locks.passives && self.passives != d.passives);
+        if locked {
+            return Err(LoadoutError::Locked);
+        }
+        Ok(())
+    }
+
+    /// The loadout, or the pool's default when it is refused: a player who
+    /// sent a bad loadout still spawns.
+    pub fn or_default<'a>(&'a self, catalog: &Catalog, pool: &'a Pool) -> &'a Loadout {
+        match self.validate(catalog, pool) {
+            Ok(()) => self,
+            Err(_) => &pool.default,
+        }
+    }
+}
+
+/// The class slots a loadout's weapons go in: channel 0 holds the primary
+/// (slot 0) and the secondary (slot 1); channel 1 the lethal, tactical and
+/// field ability in that order, the first current (`UnitSpec::build`).
+/// OURS, PROVISIONAL: replace: the field ability's own input when it gets
+/// one (loadout/screen).
+pub const PRIMARY_SLOT: u8 = 0;
+pub const SECONDARY_SLOT: u8 = 1;
+
+/// Build the soldier class for `loadout` on `base` (the side's soldier: its
+/// model, locomotion, health and drops). Weapons with attachments are
+/// cloned, modified and registered through `add` (`Sim::add_weapon_class`);
+/// a weapon with none is used as registered. `classes` is
+/// `Sim::weapon_classes`. The loadout must have passed
+/// [`Loadout::validate`].
+pub fn build(
+    base: &UnitClass,
+    loadout: &Loadout,
+    catalog: &Catalog,
+    classes: &[WeaponClass],
+    mut add: impl FnMut(WeaponClass) -> usize,
+) -> Result<UnitClass, LoadoutError> {
+    let def = |i: u16| catalog.weapons.get(i as usize).ok_or(LoadoutError::Unknown);
+    let mut fit = |a: &Armed| -> Result<(usize, u32), LoadoutError> {
+        let w = def(a.weapon)?;
+        if a.attachments.is_empty() {
+            return Ok((w.class, w.clips));
+        }
+        let mut wc = classes.get(w.class).ok_or(LoadoutError::Unknown)?.clone();
+        // Attachments in slot order, so the same set fits the same way
+        // whatever order the player picked them in.
+        let mut ats: Vec<&AttachmentDef> = a
+            .attachments
+            .iter()
+            .map(|&i| {
+                catalog
+                    .attachments
+                    .get(i as usize)
+                    .ok_or(LoadoutError::Unknown)
+            })
+            .collect::<Result<_, _>>()?;
+        ats.sort_by_key(|at| at.slot);
+        let mut name = wc.name.clone();
+        for at in ats {
+            at.mods.apply(&mut wc);
+            name.push('+');
+            name.push_str(&at.name);
+        }
+        wc.name = name;
+        Ok((add(wc), w.clips))
+    };
+
+    let (primary, primary_clips) = fit(&loadout.primary)?;
+    let mut slots = vec![SlotSpec {
+        slot: PRIMARY_SLOT,
+        channel: 0,
+        weapon_class: primary,
+        clips: primary_clips,
+    }];
+    if let Some(s) = &loadout.secondary {
+        let (class, clips) = fit(s)?;
+        slots.push(SlotSpec {
+            slot: SECONDARY_SLOT,
+            channel: 0,
+            weapon_class: class,
+            clips,
+        });
+    }
+    let mut ch1 = 0u8;
+    for i in [loadout.lethal, loadout.tactical, loadout.field]
+        .into_iter()
+        .flatten()
+    {
+        let w = def(i)?;
+        slots.push(SlotSpec {
+            slot: ch1,
+            channel: 1,
+            weapon_class: w.class,
+            clips: w.clips,
+        });
+        ch1 += 1;
+    }
+
+    let mut class = base.clone();
+    class.weapon_class = primary;
+    class.total_clips = primary_clips;
+    class.weapon_slot = PRIMARY_SLOT;
+    // The class's held list excludes the weapon in its hands
+    // (`ClassRoster::register`).
+    class.slots = slots.into_iter().skip(1).collect::<Vec<_>>().into();
+    for &p in &loadout.passives {
+        let p = catalog
+            .passives
+            .get(p as usize)
+            .ok_or(LoadoutError::Unknown)?;
+        p.mods.apply(&mut class);
+    }
+    Ok(class)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn weapon(name: &str) -> WeaponClass {
+        let mut w = WeaponClass {
+            name: name.into(),
+            rounds_per_clip: 30,
+            reload_time: 2.0,
+            spread_per_shot: 0.01,
+            spread_recover_rate: 0.1,
+            ..WeaponClass::default()
+        };
+        w.posture_spread = [[0.02; 3]; 3];
+        w.ordnance.velocity = 100.0;
+        w
+    }
+
+    fn wdef(name: &str, role: WeaponRole, class: usize, slots: &[AttachSlot]) -> WeaponDef {
+        WeaponDef {
+            name: name.into(),
+            role,
+            class,
+            clips: 4,
+            slots: slots.to_vec(),
+        }
+    }
+
+    fn catalog() -> Catalog {
+        use AttachSlot::*;
+        let at = |name: &str, slot, mods| AttachmentDef {
+            name: name.into(),
+            slot,
+            mods,
+        };
+        Catalog {
+            weapons: vec![
+                wdef("carbine", WeaponRole::Primary, 0, &AttachSlot::ALL),
+                wdef(
+                    "pistol",
+                    WeaponRole::Secondary,
+                    1,
+                    &[Optic, Muzzle, Magazine],
+                ),
+                wdef("thermal", WeaponRole::Lethal, 2, &[]),
+                wdef("flash", WeaponRole::Tactical, 3, &[]),
+                wdef("recon", WeaponRole::Field, 4, &[]),
+                wdef("rifle", WeaponRole::Primary, 5, &AttachSlot::ALL),
+            ],
+            attachments: vec![
+                at(
+                    "holo3x",
+                    Optic,
+                    WeaponMods {
+                        zoom: Some(3.0),
+                        ..Default::default()
+                    },
+                ),
+                at(
+                    "hider",
+                    Muzzle,
+                    WeaponMods {
+                        no_flash: true,
+                        ..Default::default()
+                    },
+                ),
+                at(
+                    "grip",
+                    Grip,
+                    WeaponMods {
+                        bloom: 0.8,
+                        ..Default::default()
+                    },
+                ),
+                at(
+                    "stock",
+                    Stock,
+                    WeaponMods {
+                        spread: 0.9,
+                        ..Default::default()
+                    },
+                ),
+                at(
+                    "cell",
+                    Magazine,
+                    WeaponMods {
+                        clip: 20,
+                        reload: 1.1,
+                        ..Default::default()
+                    },
+                ),
+                at(
+                    "reflex",
+                    Optic,
+                    WeaponMods {
+                        zoom: Some(1.25),
+                        ..Default::default()
+                    },
+                ),
+            ],
+            passives: vec![
+                PassiveDef {
+                    name: "plating".into(),
+                    mods: SoldierMods {
+                        max_health: 50.0,
+                        ..Default::default()
+                    },
+                },
+                PassiveDef {
+                    name: "scavenger".into(),
+                    mods: SoldierMods {
+                        extra_clips: 1,
+                        ..Default::default()
+                    },
+                },
+                PassiveDef {
+                    name: "light".into(),
+                    mods: SoldierMods {
+                        speed: 1.1,
+                        ..Default::default()
+                    },
+                },
+                PassiveDef {
+                    name: "spare".into(),
+                    mods: SoldierMods::default(),
+                },
+            ],
+        }
+    }
+
+    fn classes() -> Vec<WeaponClass> {
+        ["carbine", "pistol", "thermal", "flash", "recon", "rifle"]
+            .into_iter()
+            .map(weapon)
+            .collect()
+    }
+
+    fn breacher() -> Loadout {
+        Loadout {
+            name: "Breacher".into(),
+            primary: Armed {
+                weapon: 0,
+                attachments: vec![4, 0, 1, 2, 3],
+            },
+            secondary: Some(Armed {
+                weapon: 1,
+                attachments: vec![1],
+            }),
+            lethal: Some(2),
+            tactical: Some(3),
+            field: Some(4),
+            passives: vec![0, 1, 2],
+        }
+    }
+
+    fn base() -> UnitClass {
+        UnitClass {
+            consts: crate::soldier::SoldierConstants::default(),
+            max_health: 300.0,
+            health_type: crate::weapon::HealthType::Person,
+            weapon_class: 0,
+            total_clips: 4,
+            weapon_slot: 0,
+            slots: Vec::new().into(),
+            jet: false,
+            capture_posts: true,
+            drops: crate::sim::DropTable::default(),
+            chunk: None,
+            min: 0,
+            max: None,
+            unlock_points: 0,
+            droideka: None,
+        }
+    }
+
+    #[test]
+    fn strike_team_loadout_validates_and_builds() {
+        let cat = catalog();
+        let pool = Pool::open(&cat, breacher());
+        let l = breacher();
+        assert_eq!(l.validate(&cat, &pool), Ok(()));
+
+        let mut reg = classes();
+        let base = base();
+        let c = build(&base, &l, &cat, &classes(), |w| {
+            reg.push(w);
+            reg.len() - 1
+        })
+        .unwrap();
+
+        // Two clones: the primary and the secondary had attachments.
+        assert_eq!(reg.len(), 8);
+        let p = &reg[c.weapon_class];
+        assert_eq!(p.name, "carbine+holo3x+hider+grip+stock+cell");
+        assert_eq!(p.zoom_max, 3.0);
+        assert_eq!(p.rounds_per_clip, 50);
+        assert!((p.reload_time - 2.2).abs() < 1e-6);
+        assert!((p.spread_per_shot - 0.008).abs() < 1e-6);
+        assert!((p.posture_spread[0][0] - 0.018).abs() < 1e-6);
+        assert!(p.flash.is_none());
+        // The stock carbine is unchanged.
+        assert_eq!(reg[0], weapon("carbine"));
+
+        // Held: the secondary on channel 0, three items on channel 1.
+        let held: Vec<(u8, u8)> = c.slots.iter().map(|s| (s.channel, s.slot)).collect();
+        assert_eq!(held, vec![(0, 1), (1, 0), (1, 1), (1, 2)]);
+        assert_eq!(c.slots[1].weapon_class, 2);
+
+        // Passives: +50 health, +1 clip everywhere, 10% faster.
+        assert_eq!(c.max_health, 350.0);
+        assert_eq!(c.total_clips, 5);
+        assert!(c.slots.iter().all(|s| s.clips == 5));
+        assert!((c.consts.max_speed - base.consts.max_speed * 1.1).abs() < 1e-4);
+    }
+
+    #[test]
+    fn attachment_order_does_not_matter() {
+        let cat = catalog();
+        let mut a = breacher();
+        let mut b = breacher();
+        a.primary.attachments = vec![0, 1, 2, 3, 4];
+        b.primary.attachments = vec![4, 3, 2, 1, 0];
+        let mut wa = Vec::new();
+        let mut wb = Vec::new();
+        build(&base(), &a, &cat, &classes(), |w| {
+            wa.push(w);
+            wa.len()
+        })
+        .unwrap();
+        build(&base(), &b, &cat, &classes(), |w| {
+            wb.push(w);
+            wb.len()
+        })
+        .unwrap();
+        assert_eq!(wa, wb);
+    }
+
+    #[test]
+    fn bare_loadout_reuses_registered_classes() {
+        let cat = catalog();
+        let l = Loadout {
+            primary: Armed {
+                weapon: 5,
+                attachments: vec![],
+            },
+            ..Default::default()
+        };
+        let mut added = 0;
+        let c = build(&base(), &l, &cat, &classes(), |_| {
+            added += 1;
+            99
+        })
+        .unwrap();
+        assert_eq!(added, 0);
+        assert_eq!(c.weapon_class, 5);
+        assert!(c.slots.is_empty());
+    }
+
+    #[test]
+    fn refusals() {
+        let cat = catalog();
+        let pool = Pool::open(&cat, breacher());
+        let check = |f: &dyn Fn(&mut Loadout)| {
+            let mut l = breacher();
+            f(&mut l);
+            l.validate(&cat, &pool)
+        };
+        assert_eq!(
+            check(&|l| l.primary.weapon = 2),
+            Err(LoadoutError::WrongRole)
+        );
+        assert_eq!(
+            check(&|l| l.primary.weapon = 77),
+            Err(LoadoutError::Unknown)
+        );
+        assert_eq!(
+            check(&|l| l.primary.attachments = vec![0, 5]),
+            Err(LoadoutError::SlotTaken)
+        );
+        assert_eq!(
+            check(&|l| l.secondary = Some(Armed {
+                weapon: 1,
+                attachments: vec![2]
+            })),
+            Err(LoadoutError::NoSuchSlot)
+        );
+        assert_eq!(
+            check(&|l| l.secondary = Some(Armed {
+                weapon: 1,
+                attachments: vec![0, 1, 4, 2]
+            })),
+            Err(LoadoutError::TooManyAttachments)
+        );
+        assert_eq!(
+            check(&|l| l.passives = vec![0, 1, 2, 3]),
+            Err(LoadoutError::TooManyPassives)
+        );
+        assert_eq!(
+            check(&|l| l.passives = vec![0, 0]),
+            Err(LoadoutError::DuplicatePassive)
+        );
+    }
+
+    #[test]
+    fn conquest_pool_locks_and_limits() {
+        let cat = catalog();
+        // A Conquest trooper: carbine or rifle, two attachments, one
+        // passive, grenades locked.
+        let default = Loadout {
+            name: "Trooper".into(),
+            primary: Armed {
+                weapon: 0,
+                attachments: vec![],
+            },
+            secondary: Some(Armed {
+                weapon: 1,
+                attachments: vec![],
+            }),
+            lethal: Some(2),
+            tactical: None,
+            field: None,
+            passives: vec![],
+        };
+        let pool = Pool {
+            weapons: vec![0, 1, 2, 5],
+            attachments: vec![0, 2, 5],
+            passives: vec![0],
+            max_attachments: 2,
+            max_passives: 1,
+            locks: Locks {
+                lethal: true,
+                tactical: true,
+                field: true,
+                secondary: true,
+                ..Locks::NONE
+            },
+            default: default.clone(),
+        };
+        let mut l = default.clone();
+        l.primary = Armed {
+            weapon: 5,
+            attachments: vec![5, 2],
+        };
+        l.passives = vec![0];
+        assert_eq!(l.validate(&cat, &pool), Ok(()));
+
+        let mut bad = l.clone();
+        bad.primary.attachments = vec![0, 2, 3];
+        assert_eq!(
+            bad.validate(&cat, &pool),
+            Err(LoadoutError::TooManyAttachments)
+        );
+        let mut bad = l.clone();
+        bad.primary.attachments = vec![1];
+        assert_eq!(bad.validate(&cat, &pool), Err(LoadoutError::NotInPool));
+        let mut bad = l.clone();
+        bad.tactical = Some(3);
+        assert_eq!(bad.validate(&cat, &pool), Err(LoadoutError::NotInPool));
+        let mut bad = l.clone();
+        bad.lethal = None;
+        assert_eq!(bad.validate(&cat, &pool), Err(LoadoutError::Locked));
+        assert_eq!(bad.or_default(&cat, &pool), &default);
+        let mut bad = l.clone();
+        bad.passives = vec![0, 1];
+        assert_eq!(
+            bad.validate(&cat, &pool),
+            Err(LoadoutError::TooManyPassives)
+        );
+    }
+}
