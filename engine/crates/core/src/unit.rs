@@ -390,6 +390,9 @@ pub struct Unit {
     /// Issue #182 B4: the last spot he stood clear and how long he has been
     /// inside a solid (`sim/rescue.rs`).
     pub rescue: crate::sim::Rescue,
+    /// `[ours]` Blaster recoil still settling (`crate::recoil`); at rest,
+    /// and hashed as nothing, unless [`crate::sim::Sim::blaster_recoil`].
+    pub recoil: crate::recoil::Recoil,
     /// The flyer he stands on (`crate::sim` deck carry), `None` off one.
     pub deck: Option<Deck>,
     /// The vehicle whose hull he last stood on (B2 soldier +0x480): it deals
@@ -734,6 +737,7 @@ impl Unit {
         ]);
         self.soldier.hash_into(eat);
         self.rescue.hash_into(eat);
+        self.recoil.hash_into(eat);
         eat(&self.health.cur.hash_bits().to_le_bytes());
         self.weapon.hash_into(eat);
         self.ai.hash_into(eat);
@@ -1487,6 +1491,7 @@ impl UnitSpec {
             capture_posts: self.capture_posts,
             wall_push: Vec3::ZERO,
             rescue: Default::default(),
+            recoil: Default::default(),
             deck: None,
             stood_on: None,
             body: false,

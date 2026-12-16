@@ -61,6 +61,7 @@ impl SettingsPage {
                 AiCap,
                 Reinforcements,
                 CareerAwards,
+                BlasterRecoil,
                 Cheats,
                 PlayerName,
             ],

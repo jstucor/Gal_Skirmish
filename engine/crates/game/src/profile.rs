@@ -154,6 +154,9 @@ pub struct Settings {
     /// Use earned weapons and stat bonuses in ground battles.
     #[serde(default = "yes")]
     pub career_awards: bool,
+    /// `[ours]` Host option: blaster recoil (`core::recoil`), off by default.
+    #[serde(default)]
+    pub blaster_recoil: bool,
     /// FOV option: a multiplier on the PS2 chase camera's vertical FOV (1.0 =
     /// the PS2's framing; `game::walk::FOV_SCALE_RANGE`). Hor+ either way.
     #[serde(default = "one")]
@@ -354,6 +357,7 @@ impl Default for Settings {
             aim_assist: true,
             team_handicap_on: true,
             career_awards: true,
+            blaster_recoil: false,
             fov_scale: 1.0,
             music_volume: 1.0,
             effects_volume: 1.0,

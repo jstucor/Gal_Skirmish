@@ -283,6 +283,9 @@ pub struct RoundSetup {
     pub options: RoundOptions,
     /// The host profile's `team_handicap_on`.
     pub team_handicap: bool,
+    /// `[ours]` The host profile's `blaster_recoil` (`core::recoil`).
+    #[serde(default)]
+    pub blaster_recoil: bool,
     /// The cheats guests may ask for ([`super::cheat_bits`] order).
     pub cheat_policy: u32,
     /// The host's award policy (LAN §5b): each player's own earned awards
@@ -316,6 +319,7 @@ impl RoundSetup {
             difficulty: host.settings.difficulty,
             options: RoundOptions::from_session(session),
             team_handicap: host.settings.team_handicap_on,
+            blaster_recoil: host.settings.blaster_recoil,
             cheat_policy: 0,
             awards: true,
             humans: Vec::new(),

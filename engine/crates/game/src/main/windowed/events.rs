@@ -1070,6 +1070,7 @@ impl winit::application::ApplicationHandler for App {
                             rumble_strength: self.profile.settings.rumble_strength,
                             rumble_on_fire: self.profile.settings.rumble_on_fire,
                             career_awards_disabled: !self.profile.settings.career_awards,
+                            blaster_recoil: self.profile.settings.blaster_recoil,
                             rc_flight_controls: self.profile.settings.flight_controls
                                 == input::FlightControls::RcMode2,
                             invert_y: self.profile.settings.invert_y,
@@ -1388,6 +1389,7 @@ impl winit::application::ApplicationHandler for App {
                                 rumble_strength: self.profile.settings.rumble_strength,
                                 rumble_on_fire: self.profile.settings.rumble_on_fire,
                                 career_awards_disabled: !self.profile.settings.career_awards,
+                                blaster_recoil: self.profile.settings.blaster_recoil,
                                 rc_flight_controls: self.profile.settings.flight_controls
                                     == input::FlightControls::RcMode2,
                                 invert_y: self.profile.settings.invert_y,

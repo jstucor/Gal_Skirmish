@@ -1404,3 +1404,22 @@ fn a_held_chaingun_fires_without_a_gap_until_it_overheats_then_resumes() {
         "{gaps:?}"
     );
 }
+
+/// `[ours]` Blaster recoil's keys (`crate::recoil`): degrees in the ODF,
+/// radians in the class; absent, `None` (the kick comes from damage).
+#[test]
+fn recoil_keys_set_the_class_kick_and_sway() {
+    let w = WeaponClass::from_props(
+        "w",
+        &src(
+            &[("RecoilKick", "1.5"), ("RecoilSway", "0.25"), ("RecoilCenterSpeed", "20")],
+            &[],
+        ),
+        OrdnanceClass::default(),
+    );
+    assert!((w.recoil_kick.unwrap() - 1.5 * DEG).abs() < 1e-7);
+    assert!((w.recoil_sway.unwrap() - 0.25 * DEG).abs() < 1e-7);
+    let plain = WeaponClass::from_props("w", &src(&[], &[]), OrdnanceClass::default());
+    assert!((w.recoil_center.unwrap() - 20.0 * DEG).abs() < 1e-6);
+    assert_eq!((plain.recoil_kick, plain.recoil_sway, plain.recoil_center), (None, None, None));
+}

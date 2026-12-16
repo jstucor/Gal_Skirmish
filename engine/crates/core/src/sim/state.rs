@@ -746,6 +746,10 @@ pub struct Sim {
     /// not enter `Stance::Prone`. Defaults to `false`; hashed into the static
     /// digest's `session` group only when set so full builds stay bit-identical.
     pub prone_off: bool,
+    /// `[ours]` Host option: blaster recoil for humans on foot
+    /// (`crate::recoil`). An INPUT, constant for a round; hashed into the
+    /// static digest's `session` group only when set.
+    pub blaster_recoil: bool,
     /// Card HITCH: wall-clock ms the last [`Sim::step`] spent on the AI (the
     /// commander's plan, the turret offers, the team board and every bot's
     /// think) - the windowed game's frame recorder reads it. A measurement
@@ -1436,6 +1440,7 @@ impl Sim {
             rescue_counts: [0; 2],
             rescue_off: false,
             prone_off: false,
+            blaster_recoil: false,
             ai_wall_ms: 0.0,
             tick_cost: TickCost::default(),
             bot_census: Default::default(),

@@ -2285,6 +2285,7 @@ impl App {
         if !lockstep {
             walk.sim.assist_armed = self.profile.settings.aim_assist;
             walk.sim.team_handicap_on = self.profile.settings.team_handicap_on;
+            walk.sim.blaster_recoil = self.profile.settings.blaster_recoil;
         }
         println!(
             "loading: event_thread walk_ms={walk_ms:.3} cpu_resources_ms={cpu_ms:.3} \

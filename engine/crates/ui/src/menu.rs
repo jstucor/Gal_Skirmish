@@ -167,6 +167,8 @@ pub struct MenuModel {
     pub rumble_strength: f32,
     pub rumble_on_fire: bool,
     pub career_awards_disabled: bool,
+    /// `[ours]` The host's Blaster Recoil option (`core::recoil`).
+    pub blaster_recoil: bool,
     pub mouse_sensitivity: f32,
     /// The right stick's look sensitivity ([`PAD_LOOK_SENSITIVITY_RANGE`]).
     pub pad_look_sensitivity: f32,
@@ -333,6 +335,7 @@ pub enum MenuAction {
     SetRumble(f32),
     ToggleRumbleOnFire,
     SetCareerAwards(bool),
+    SetBlasterRecoil(bool),
     SetMouseSensitivity(f32),
     SetPadLookSensitivity(f32),
     ToggleFlightControls,
@@ -497,6 +500,7 @@ pub enum Row {
     Rumble,
     RumbleOnFire,
     CareerAwards,
+    BlasterRecoil,
     MouseSensitivity,
     PadLookSensitivity,
     FlightControls,
@@ -649,6 +653,7 @@ pub fn press(m: &MenuModel, row: Row) -> Option<MenuAction> {
         Row::FpsCounter => MenuAction::SetFpsCounter(m.fps_counter.toggled()),
         Row::NetworkMeter => MenuAction::SetNetworkMeter(!m.network_meter),
         Row::AutoQuality => MenuAction::SetAutoQuality(!m.auto_quality),
+        Row::BlasterRecoil => MenuAction::SetBlasterRecoil(!m.blaster_recoil),
         Row::HardShadows => MenuAction::ToggleHardShadows,
         Row::PlayerName if row_locked(m, row).is_none() => MenuAction::EditPlayerName,
         Row::ResetGraphics => MenuAction::ResetGraphics,
@@ -772,6 +777,12 @@ fn own_row_help(m: &MenuModel, row: Row) -> Option<String> {
                 .to_owned(),
         ),
         Row::GraphicsQuality => Some(graphics_quality_help(m.graphics_quality)),
+        Row::BlasterRecoil => Some(
+            "Each blaster shot kicks your aim up and a little to the side, hardest at the \
+             start of a burst. Stop firing and your aim returns to where you aimed. Heavier \
+             weapons kick harder. In a LAN battle the host's setting applies."
+                .to_owned(),
+        ),
         Row::CareerAwards => Some(
             "Use earned weapons and stat bonuses. Medals and career stats still count when off."
                 .to_owned(),
@@ -858,6 +869,7 @@ pub fn row_scope(row: Row) -> Option<RowScope> {
         | Row::DialogueVolume
         | Row::GraphicsQuality
         | Row::AutoQuality
+        | Row::BlasterRecoil
         | Row::WindowMode
         | Row::ResetGraphics
         | Row::FpsCounter
@@ -926,6 +938,7 @@ pub fn action_scope(a: MenuAction) -> Option<RowScope> {
         | MenuAction::ToggleHardShadows
         | MenuAction::ToggleSceneSoftness
         | MenuAction::SetAutoQuality(_)
+        | MenuAction::SetBlasterRecoil(_)
         | MenuAction::SetWindowMode(_) => Host,
         MenuAction::OpenClassPicker
         | MenuAction::CloseClassPicker
@@ -980,6 +993,7 @@ pub(crate) fn is_value_row(row: Row) -> bool {
             | Row::FpsCounter
             | Row::NetworkMeter
             | Row::AutoQuality
+            | Row::BlasterRecoil
             | Row::HardShadows
             | Row::WindowMode
             | Row::GraphicsQuality
@@ -1171,6 +1185,9 @@ fn navigate_steps(m: &MenuModel, input: MenuInput, step: StepSize) -> (usize, Ve
         }
         Row::AutoQuality if single && adjust => {
             actions.push(MenuAction::SetAutoQuality(!m.auto_quality));
+        }
+        Row::BlasterRecoil if single && adjust => {
+            actions.push(MenuAction::SetBlasterRecoil(!m.blaster_recoil));
         }
         // Cross steps on too, as Button prompts.
         Row::WindowMode if single && (input.confirm || adjust) => {
@@ -1667,6 +1684,7 @@ pub(crate) fn row_text(m: &MenuModel, row: Row) -> (String, Option<String>) {
         Row::FpsCounter => ("FPS Counter".into(), Some(m.fps_counter.label().into())),
         Row::PlayerName => ("Player Name".into(), Some(m.player_name.clone())),
         Row::AutoQuality => ("Automatic Quality".into(), on_off(m.auto_quality)),
+        Row::BlasterRecoil => ("Blaster Recoil".into(), on_off(m.blaster_recoil)),
         Row::WindowMode => ("Display Mode".into(), Some(m.window_mode.label().into())),
         Row::NetworkMeter => ("Network Meter".into(), on_off(m.network_meter)),
         Row::Cheats => (m.texts.cheats.clone(), None),

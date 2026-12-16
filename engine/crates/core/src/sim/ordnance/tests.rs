@@ -1477,3 +1477,37 @@ fn the_mortar_taps_a_shell_and_holds_a_sticky() {
         }
     }
 }
+
+/// `[ours]` Blaster recoil kicks the aim after the bolt leaves: the first
+/// bolt flies the same with recoil on or off, and only the aim after it
+/// differs, by the class's first-shot kick.
+#[test]
+fn recoil_kicks_the_aim_after_the_bolt_leaves() {
+    let run = |recoil: bool| {
+        let mut s = Sim::empty(5);
+        s.heightfield = Some(flat_ground());
+        s.blaster_recoil = recoil;
+        let wc = s.add_weapon_class(WeaponClass::bf1_rifle());
+        let p = s
+            .spawn(&UnitSpec {
+                weapon_class: wc,
+                ..UnitSpec::player_in_slot(0, 0, Vec3::ZERO)
+            })
+            .unwrap();
+        s.units[p.index as usize].soldier.pitch = 0.0;
+        for _ in 0..30 {
+            s.step(&[pad(buttons::FIRE)]);
+            if s.events.iter().any(|e| matches!(e, Event::Shot { .. })) {
+                let bolt = s.bolts.last().unwrap().vel.normalize();
+                return (bolt, s.units[p.index as usize].soldier.pitch);
+            }
+        }
+        panic!("the rifle never fired");
+    };
+    let (bolt_off, pitch_off) = run(false);
+    let (bolt_on, pitch_on) = run(true);
+    assert!(bolt_on.abs_diff_eq(bolt_off, 1e-6), "{bolt_on:?} vs {bolt_off:?}");
+    let kick = crate::recoil::Recoil::kick_of(&WeaponClass::bf1_rifle())
+        * crate::recoil::KICK_OFF[0];
+    assert!((pitch_on - pitch_off - kick).abs() < 1e-5, "{pitch_on} vs {pitch_off}");
+}

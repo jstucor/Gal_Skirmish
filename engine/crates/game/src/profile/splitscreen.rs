@@ -189,6 +189,7 @@ pub const SETTING_SCOPES: &[(&str, SettingScope)] = {
         ("graphics_tier", Host),
         ("colour_style", Host),
         ("auto_quality", Host),
+        ("blaster_recoil", Host),
         ("terrain_lod", Host),
         ("hard_shadows", Host),
         ("scene_softness", Host),

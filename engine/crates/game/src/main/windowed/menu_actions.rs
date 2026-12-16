@@ -84,6 +84,7 @@ pub(super) fn persist_host(
         MenuAction::SetFpsCounter(v) => profile.settings.fps_counter = v as u8,
         MenuAction::SetNetworkMeter(on) => profile.settings.network_meter = on,
         MenuAction::SetAutoQuality(on) => profile.settings.auto_quality = on,
+        MenuAction::SetBlasterRecoil(on) => profile.settings.blaster_recoil = on,
         MenuAction::ToggleTerrainLod => {
             profile.settings.terrain_lod = !profile.settings.terrain_lod
         }
@@ -177,6 +178,7 @@ pub(super) fn opener_model(
     model.rumble_strength = settings.rumble_strength;
     model.rumble_on_fire = settings.rumble_on_fire;
     model.career_awards_disabled = !settings.career_awards;
+    model.blaster_recoil = settings.blaster_recoil;
     model.rc_flight_controls = settings.flight_controls == input::FlightControls::RcMode2;
     model.invert_y = settings.invert_y;
     model.input_icons_label = settings.input_icons.label();

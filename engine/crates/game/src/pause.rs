@@ -217,6 +217,8 @@ pub fn apply_menu_action(
             walk.sim.pad_look_sensitivity = walk.pad_look_for_battle(v)
         }
         MenuAction::SetCareerAwards(on) => walk.sim.set_career_award_bonuses(on),
+        // A round rule: a LAN round keeps the one its setup carried.
+        MenuAction::SetBlasterRecoil(on) if !walk.netplay.active => walk.sim.blaster_recoil = on,
         // Quit: --map launches exit, shell launches return to the shell;
         // Restart reloads the playlist row. Both are the caller's (App state).
         MenuAction::Quit
@@ -239,6 +241,7 @@ pub fn apply_menu_action(
         | MenuAction::ToggleSceneSoftness
         | MenuAction::SetGraphicsTier(_)
         | MenuAction::SetAutoQuality(_)
+        | MenuAction::SetBlasterRecoil(_)
         | MenuAction::SetWindowMode(_)
         | MenuAction::CycleInputIcons(_)
         | MenuAction::ToggleViewpoint

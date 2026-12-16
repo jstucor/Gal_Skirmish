@@ -1057,6 +1057,7 @@ impl App {
                 rumble_strength: settings.rumble_strength,
                 rumble_on_fire: settings.rumble_on_fire,
                 career_awards_disabled: !settings.career_awards,
+                blaster_recoil: settings.blaster_recoil,
                 mouse_sensitivity: settings.mouse_sensitivity,
                 pad_look_sensitivity: settings.pad_look_sensitivity,
                 rc_flight_controls: settings.flight_controls == input::FlightControls::RcMode2,
@@ -1151,6 +1152,7 @@ impl App {
                         rumble_strength: self.profile.settings.rumble_strength,
                         rumble_on_fire: self.profile.settings.rumble_on_fire,
                         career_awards_disabled: !self.profile.settings.career_awards,
+                        blaster_recoil: self.profile.settings.blaster_recoil,
                         rc_flight_controls: self.profile.settings.flight_controls
                             == input::FlightControls::RcMode2,
                         fov_scale: self.profile.settings.fov_scale,
@@ -1957,6 +1959,7 @@ impl App {
             MenuAction::SetFpsCounter(v) => s.fps_counter = v as u8,
             MenuAction::SetNetworkMeter(on) => s.network_meter = on,
             MenuAction::SetAutoQuality(on) => s.auto_quality = on,
+            MenuAction::SetBlasterRecoil(on) => s.blaster_recoil = on,
             MenuAction::SetWindowMode(mode) => {
                 self.set_window_mode(mode);
                 return;

@@ -34,6 +34,7 @@ pub mod music;
 pub mod nav;
 pub mod perception;
 pub mod projectile;
+pub mod recoil;
 pub mod region;
 pub mod remote;
 pub mod rng;

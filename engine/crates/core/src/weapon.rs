@@ -356,6 +356,18 @@ pub struct WeaponClass {
     pub spread_recover_rate: f32,
     pub spread_threshold: f32,
     pub spread_limit: f32,
+    /// `[ours]` Blaster recoil (`crate::recoil`): the upward kick of one
+    /// trigger pull, radians (ODF `RecoilKick`, degrees). `None`: from the
+    /// damage one pull can deal ([`crate::recoil::Recoil::kick_of`]).
+    pub recoil_kick: Option<f32>,
+    /// `[ours]` The largest sideways kick of one pull, radians (ODF
+    /// `RecoilSway`, degrees); `None`: a share of the upward kick
+    /// ([`crate::recoil::DEFAULT_SWAY_SHARE`]).
+    pub recoil_sway: Option<f32>,
+    /// `[ours]` How fast the aim re-centres after firing, radians a second
+    /// (ODF `RecoilCenterSpeed`, degrees a second); `None`:
+    /// [`crate::recoil::CENTER_SPEED`].
+    pub recoil_center: Option<f32>,
     pub ordnance: OrdnanceClass,
     /// BF2's `SecondaryOrdnanceName` / `SecondaryOrdnancePeriod`: the TRACER
     /// round fired beside the primary ([`Secondary`]). `None` on every class
@@ -584,6 +596,9 @@ impl Default for WeaponClass {
             spread_recover_rate: 0.0,
             spread_threshold: 0.0,
             spread_limit: 0.0,
+            recoil_kick: None,
+            recoil_sway: None,
+            recoil_center: None,
             ordnance: OrdnanceClass::default(),
             secondary: None,
             fire_sound: None,

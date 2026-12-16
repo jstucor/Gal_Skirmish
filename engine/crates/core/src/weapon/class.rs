@@ -158,6 +158,9 @@ impl WeaponClass {
             spread_recover_rate: 4.8 * DEG,
             spread_threshold: 1.6 * DEG,
             spread_limit: 6.0 * DEG,
+            recoil_kick: None,
+            recoil_sway: None,
+            recoil_center: None,
             ordnance: OrdnanceClass {
                 velocity: 80.0,
                 life_span: 1.5,
@@ -592,6 +595,16 @@ impl WeaponClass {
         }
         if let Some(v) = pf(src, "SpreadRecoverRate") {
             w.spread_recover_rate = v * DEG;
+        }
+        // `[ours]` Blaster recoil's per-weapon keys (`crate::recoil`).
+        if let Some(v) = pf(src, "RecoilKick") {
+            w.recoil_kick = Some(v.fmax(0.0) * DEG);
+        }
+        if let Some(v) = pf(src, "RecoilSway") {
+            w.recoil_sway = Some(v.fmax(0.0) * DEG);
+        }
+        if let Some(v) = pf(src, "RecoilCenterSpeed") {
+            w.recoil_center = Some(v.fmax(0.0) * DEG);
         }
         if let Some(v) = pf(src, "SpreadThreshold") {
             w.spread_threshold = v * DEG;

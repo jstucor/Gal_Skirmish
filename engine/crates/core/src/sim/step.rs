@@ -1576,10 +1576,12 @@ impl Sim {
             }
             if !self.units[i].alive || matches!(self.units[i].controller, Controller::Pacer { .. })
             {
+                self.units[i].recoil = Default::default();
                 continue;
             }
             // A rider fires its seat's guns, not its own weapon (card VTUR).
             if self.units[i].mount.is_some() {
+                self.units[i].recoil = Default::default();
                 self.seat_gun(i, &p);
                 continue;
             }
@@ -1720,6 +1722,7 @@ impl Sim {
                 });
             }
             if shots.is_empty() {
+                self.recoil_after_fire(i, wc_idx, 0, wdt, &mut turned);
                 continue;
             }
             // Design decision 2's fairness rule, asserted where the shot is
@@ -1760,6 +1763,8 @@ impl Sim {
                 }
             }
             self.soldier_shots(i, None, &shots, p.tracked_shots[0]);
+            // After the bolts leave: they fly along the aim before the kick.
+            self.recoil_after_fire(i, wc_idx, shots.len(), wdt, &mut turned);
         }
 
         if let Some((j, aim)) = turned.take() {
