@@ -969,6 +969,10 @@ impl winit::application::ApplicationHandler for App {
                             eprintln!("profile autosave failed: {e:#}");
                         }
                     }
+                    // `[ours]` The first player's Aim Down Sights option (`core::ads`);
+                    // split: each further player's is stamped with the sim's pads.
+                    let pad =
+                        game::viewpoint::stamp_ads(pad, self.profile.settings.aim_down_sights);
                     // Split: each player's own viewpoint is stamped with the sim's pads.
                     let pad = if split_on {
                         pad
@@ -1071,6 +1075,7 @@ impl winit::application::ApplicationHandler for App {
                             rumble_on_fire: self.profile.settings.rumble_on_fire,
                             career_awards_disabled: !self.profile.settings.career_awards,
                             blaster_recoil: self.profile.settings.blaster_recoil,
+                            aim_down_sights: self.profile.settings.aim_down_sights,
                             rc_flight_controls: self.profile.settings.flight_controls
                                 == input::FlightControls::RcMode2,
                             invert_y: self.profile.settings.invert_y,
@@ -1390,6 +1395,7 @@ impl winit::application::ApplicationHandler for App {
                                 rumble_on_fire: self.profile.settings.rumble_on_fire,
                                 career_awards_disabled: !self.profile.settings.career_awards,
                                 blaster_recoil: self.profile.settings.blaster_recoil,
+                                aim_down_sights: self.profile.settings.aim_down_sights,
                                 rc_flight_controls: self.profile.settings.flight_controls
                                     == input::FlightControls::RcMode2,
                                 invert_y: self.profile.settings.invert_y,

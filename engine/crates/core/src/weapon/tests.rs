@@ -1423,3 +1423,50 @@ fn recoil_keys_set_the_class_kick_and_sway() {
     assert!((w.recoil_center.unwrap() - 20.0 * DEG).abs() < 1e-6);
     assert_eq!((plain.recoil_kick, plain.recoil_sway, plain.recoil_center), (None, None, None));
 }
+
+/// `[ours]` Aim down sights' keys (`crate::ads`): the kind from
+/// `AnimationBank`, every key read as written; absent, `None` (the kind's
+/// default).
+#[test]
+fn ads_keys_set_the_class_sights() {
+    use crate::ads::{AdsBank, AdsClass, AdsKind};
+    let w = WeaponClass::from_props(
+        "w",
+        &src(
+            &[
+                ("AnimationBank", "pistol"),
+                ("AdsZoom", "1.4"),
+                ("AdsMoveScale", "0.9"),
+                ("AdsSpreadScale", "0.3"),
+                ("RecoilAdsScale", "0.5"),
+                ("AdsTime", "0.2"),
+                ("AdsSightOffset", "0.0 0.08 -0.05"),
+                ("AdsEyeDistance", "0.2"),
+            ],
+            &[],
+        ),
+        OrdnanceClass::default(),
+    );
+    assert_eq!(w.ads.bank, AdsBank::Pistol);
+    assert_eq!(AdsClass::kind_of(&w), Some(AdsKind::Pistol));
+    assert_eq!(AdsClass::zoom_of(&w), 1.4);
+    assert_eq!(AdsClass::move_scale_of(&w), 0.9);
+    assert_eq!(AdsClass::spread_scale_of(&w), 0.3);
+    assert_eq!(AdsClass::recoil_scale_of(&w), 0.5);
+    assert_eq!(AdsClass::time_of(&w), 0.2);
+    assert_eq!(w.ads.sight, Some([0.0, 0.08, -0.05]));
+    assert_eq!(w.ads.eye, Some(0.2));
+    let plain = WeaponClass::from_props(
+        "w",
+        &src(&[("AnimationBank", "rifle")], &[]),
+        OrdnanceClass::default(),
+    );
+    assert_eq!(AdsClass::kind_of(&plain), Some(AdsKind::Rifle));
+    assert_eq!(AdsClass::recoil_scale_of(&plain), 0.7);
+    let none = WeaponClass::from_props(
+        "w",
+        &src(&[("AdsType", "none")], &[]),
+        OrdnanceClass::default(),
+    );
+    assert_eq!(AdsClass::kind_of(&none), None);
+}

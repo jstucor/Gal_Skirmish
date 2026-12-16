@@ -45,10 +45,10 @@ mod campaign;
 mod test_support;
 mod visual;
 pub use camera_math::{
-    chase_fov_y, chase_fovs, clamp_fov_scale, droid_camera, look_camera, ps2_fov_y, ps2_reticle_y,
-    ps2_soldier_fovs, team_color, turret_scope_camera, vehicle_camera, vehicle_pull_height,
-    DROID_CHASE, FOV_SCALE_RANGE, MAX_FOV_Y, PS2_FOV_TAN_SCALE, PS2_TAN_HALF_FOV_Y_BF1,
-    PS2_TAN_HALF_FOV_Y_BF2, TEAM_COLORS, ZOOM_EASE_RATE,
+    ads_ease, chase_fov_y, chase_fovs, clamp_fov_scale, droid_camera, look_camera, ps2_fov_y,
+    ps2_reticle_y, ps2_soldier_fovs, team_color, turret_scope_camera, vehicle_camera,
+    vehicle_pull_height, DROID_CHASE, FOV_SCALE_RANGE, MAX_FOV_Y, PS2_FOV_TAN_SCALE,
+    PS2_TAN_HALF_FOV_Y_BF1, PS2_TAN_HALF_FOV_Y_BF2, TEAM_COLORS, ZOOM_EASE_RATE,
 };
 pub(crate) use camera_math::{
     ease_camera_place, CAMERA_SNAP_SQUARED, CAMERA_TERRAIN_GAP, VIEW_SETTLE_EPSILON,
@@ -208,6 +208,10 @@ pub struct WalkSim {
     /// How far the FOV has eased from the class's third-person FOV (0) to
     /// its first-person one (1), the zoomed view's.
     pub zoom_fov_mix: f32,
+    /// `[ours]` How far the sights are raised, 0 (the hip) to 1 (aimed),
+    /// for aim down sights (`core::ads`): stepped linearly over the
+    /// weapon's `AdsTime` each tick. Visual only.
+    pub ads_t: f32,
     pub cam_place: Option<(f32, Vec3)>,
     /// How far the chase camera lags a jetting soldier ([`core::unit::jet_camera_lag`]).
     pub cam_jet_lag: Vec3,
@@ -468,6 +472,7 @@ impl WalkSim {
             particle_lod_bias: 0.0,
             zoom_s: 1.0,
             zoom_fov_mix: 0.0,
+            ads_t: 0.0,
             cam_place: None,
             cam_jet_lag: Vec3::ZERO,
             cam_flyer: None,
@@ -1033,6 +1038,7 @@ impl WalkSim {
             particle_lod_bias: self.particle_lod_bias,
             zoom_s: self.zoom_s,
             zoom_fov_mix: self.zoom_fov_mix,
+            ads_t: self.ads_t,
             cam_place: self.cam_place,
             cam_jet_lag: self.cam_jet_lag,
             cam_flyer: self.cam_flyer,
@@ -1125,6 +1131,7 @@ impl WalkSim {
             particle_lod_bias: _,
             zoom_s: _,
             zoom_fov_mix: _,
+            ads_t: _,
             cam_place: _,
             cam_jet_lag: _,
             cam_flyer: _,
@@ -1436,6 +1443,19 @@ impl WalkSim {
             }
         };
         self.zoom_s = ease(self.zoom_s, zoom.map_or(1.0, |z| z.value));
+        // `[ours]` Aim down sights (`core::ads`): the sights rise over the
+        // weapon's raise time and the FOV narrows with them.
+        if let Some((value, time, aiming)) = self.ads_raise() {
+            let step = core::TICK_DT / time.fmax(1e-3);
+            self.ads_t = if aiming {
+                (self.ads_t + step).fmin(1.0)
+            } else {
+                (self.ads_t - step).fmax(0.0)
+            };
+            self.zoom_s = 1.0 + (value - 1.0) * crate::walk::ads_ease(self.ads_t);
+        } else {
+            self.ads_t = 0.0;
+        }
         let first = zoom.is_some() || self.first_person();
         self.zoom_fov_mix = ease(self.zoom_fov_mix, if first { 1.0 } else { 0.0 });
         self.cam_place = self.next_cam_place();

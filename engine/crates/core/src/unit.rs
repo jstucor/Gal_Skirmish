@@ -450,6 +450,10 @@ pub struct Unit {
     /// it did.
     pub zoom: Option<Zoom>,
     pub first_person: bool,
+    /// `[ours]` A human in first person with the Aim Down Sights option on
+    /// (`crate::ads`): his zoom is held, not stepped. Written each tick from
+    /// his pad; HASHED only when set.
+    pub ads: bool,
     pub droideka: Option<Box<crate::droideka::Droideka>>,
 }
 
@@ -575,6 +579,11 @@ impl Unit {
 
     pub fn scope_path(&self) -> bool {
         self.zoom.is_some() && (self.scoped() || self.first_person_view())
+    }
+
+    /// `[ours]` Is he aiming down the sights now (`crate::ads`)?
+    pub fn aiming_down_sights(&self) -> bool {
+        self.ads && self.zoom.is_some()
     }
 
     pub fn look_scale(&self) -> f32 {
@@ -864,6 +873,9 @@ impl Unit {
         }
         if self.first_person {
             eat(b"FP");
+        }
+        if self.ads {
+            eat(b"ADS");
         }
         // Card DPRX: nothing at all for a unit that is not a proxy.
         if let Some(p) = &self.proxy_human {
@@ -1509,6 +1521,7 @@ impl UnitSpec {
             cloak: crate::cloak::CloakState::default(),
             zoom: None,
             first_person: false,
+            ads: false,
             droideka: self.droideka.as_ref().map(|c| {
                 let order = if self.is_player() {
                     crate::droideka::Order::Deploy

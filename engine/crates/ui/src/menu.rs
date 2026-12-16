@@ -169,6 +169,8 @@ pub struct MenuModel {
     pub career_awards_disabled: bool,
     /// `[ours]` The host's Blaster Recoil option (`core::recoil`).
     pub blaster_recoil: bool,
+    /// `[ours]` The player's Aim Down Sights option (`core::ads`).
+    pub aim_down_sights: bool,
     pub mouse_sensitivity: f32,
     /// The right stick's look sensitivity ([`PAD_LOOK_SENSITIVITY_RANGE`]).
     pub pad_look_sensitivity: f32,
@@ -336,6 +338,7 @@ pub enum MenuAction {
     ToggleRumbleOnFire,
     SetCareerAwards(bool),
     SetBlasterRecoil(bool),
+    SetAimDownSights(bool),
     SetMouseSensitivity(f32),
     SetPadLookSensitivity(f32),
     ToggleFlightControls,
@@ -501,6 +504,7 @@ pub enum Row {
     RumbleOnFire,
     CareerAwards,
     BlasterRecoil,
+    AimDownSights,
     MouseSensitivity,
     PadLookSensitivity,
     FlightControls,
@@ -654,6 +658,7 @@ pub fn press(m: &MenuModel, row: Row) -> Option<MenuAction> {
         Row::NetworkMeter => MenuAction::SetNetworkMeter(!m.network_meter),
         Row::AutoQuality => MenuAction::SetAutoQuality(!m.auto_quality),
         Row::BlasterRecoil => MenuAction::SetBlasterRecoil(!m.blaster_recoil),
+        Row::AimDownSights => MenuAction::SetAimDownSights(!m.aim_down_sights),
         Row::HardShadows => MenuAction::ToggleHardShadows,
         Row::PlayerName if row_locked(m, row).is_none() => MenuAction::EditPlayerName,
         Row::ResetGraphics => MenuAction::ResetGraphics,
@@ -783,6 +788,12 @@ fn own_row_help(m: &MenuModel, row: Row) -> Option<String> {
              weapons kick harder. In a LAN battle the host's setting applies."
                 .to_owned(),
         ),
+        Row::AimDownSights => Some(
+            "In first person, hold Zoom to raise your weapon to your eye: the view narrows, \
+             your shots group tighter and recoil kicks less, but you move slower. Scoped \
+             weapons look through their scope. Off: Zoom steps the classic zoom."
+                .to_owned(),
+        ),
         Row::CareerAwards => Some(
             "Use earned weapons and stat bonuses. Medals and career stats still count when off."
                 .to_owned(),
@@ -846,6 +857,7 @@ pub fn row_scope(row: Row) -> Option<RowScope> {
     Some(match row {
         Row::Assist
         | Row::Viewpoint
+        | Row::AimDownSights
         | Row::Fov
         | Row::Rumble
         | Row::RumbleOnFire
@@ -917,6 +929,7 @@ pub fn action_scope(a: MenuAction) -> Option<RowScope> {
         | MenuAction::ToggleInvertY
         | MenuAction::CycleInputIcons(_)
         | MenuAction::ToggleViewpoint
+        | MenuAction::SetAimDownSights(_)
         | MenuAction::EditPlayerName
         | MenuAction::EditBindings(..) => Player,
         MenuAction::ToggleCheat(_)
@@ -994,6 +1007,7 @@ pub(crate) fn is_value_row(row: Row) -> bool {
             | Row::NetworkMeter
             | Row::AutoQuality
             | Row::BlasterRecoil
+            | Row::AimDownSights
             | Row::HardShadows
             | Row::WindowMode
             | Row::GraphicsQuality
@@ -1188,6 +1202,9 @@ fn navigate_steps(m: &MenuModel, input: MenuInput, step: StepSize) -> (usize, Ve
         }
         Row::BlasterRecoil if single && adjust => {
             actions.push(MenuAction::SetBlasterRecoil(!m.blaster_recoil));
+        }
+        Row::AimDownSights if single && adjust => {
+            actions.push(MenuAction::SetAimDownSights(!m.aim_down_sights));
         }
         // Cross steps on too, as Button prompts.
         Row::WindowMode if single && (input.confirm || adjust) => {
@@ -1685,6 +1702,7 @@ pub(crate) fn row_text(m: &MenuModel, row: Row) -> (String, Option<String>) {
         Row::PlayerName => ("Player Name".into(), Some(m.player_name.clone())),
         Row::AutoQuality => ("Automatic Quality".into(), on_off(m.auto_quality)),
         Row::BlasterRecoil => ("Blaster Recoil".into(), on_off(m.blaster_recoil)),
+        Row::AimDownSights => ("Aim Down Sights".into(), on_off(m.aim_down_sights)),
         Row::WindowMode => ("Display Mode".into(), Some(m.window_mode.label().into())),
         Row::NetworkMeter => ("Network Meter".into(), on_off(m.network_meter)),
         Row::Cheats => (m.texts.cheats.clone(), None),

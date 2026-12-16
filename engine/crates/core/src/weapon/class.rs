@@ -161,6 +161,7 @@ impl WeaponClass {
             recoil_kick: None,
             recoil_sway: None,
             recoil_center: None,
+            ads: Default::default(),
             ordnance: OrdnanceClass {
                 velocity: 80.0,
                 life_span: 1.5,
@@ -606,6 +607,8 @@ impl WeaponClass {
         if let Some(v) = pf(src, "RecoilCenterSpeed") {
             w.recoil_center = Some(v.fmax(0.0) * DEG);
         }
+        // `[ours]` Aim down sights' keys (`crate::ads`).
+        w.ads = crate::ads::AdsClass::from_props(src);
         if let Some(v) = pf(src, "SpreadThreshold") {
             w.spread_threshold = v * DEG;
         }

@@ -3,6 +3,7 @@
 // Test code may use f32::max/min; the sim may not (clippy.toml, LAN_MULTIPLAYER.md §7).
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
+pub mod ads;
 pub mod ai;
 pub mod aim_assist;
 pub mod animated_prop;

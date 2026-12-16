@@ -103,6 +103,20 @@ impl Recoil {
         dt: f32,
         pitch_limits: (f32, f32),
     ) -> (f32, f32) {
+        self.step_scaled(c, aim, fired, dt, pitch_limits, 1.0)
+    }
+
+    /// [`Recoil::step`] with this tick's kicks times `scale`: aiming down
+    /// the sights kicks less (`crate::ads::AdsClass::recoil_scale_of`).
+    pub fn step_scaled(
+        &mut self,
+        c: &WeaponClass,
+        aim: (f32, f32),
+        fired: usize,
+        dt: f32,
+        pitch_limits: (f32, f32),
+        scale: f32,
+    ) -> (f32, f32) {
         let (mut yaw, mut pitch) = aim;
         // His own pull against the kick settles it: aim moved down (or back
         // across) since last tick takes that much off what is left.
@@ -121,7 +135,7 @@ impl Recoil {
             }
         }
         if fired > 0 {
-            let (kick, sway) = (Self::kick_of(c), Self::sway_of(c));
+            let (kick, sway) = (Self::kick_of(c) * scale, Self::sway_of(c) * scale);
             for _ in 0..fired {
                 let n = self.shots as usize;
                 let k = kick * KICK_OFF.get(n).copied().unwrap_or(1.0);
@@ -196,7 +210,15 @@ impl crate::sim::Sim {
         let u = &mut self.units[i];
         let limits = u.soldier.pitch_limits(&u.consts);
         let aim = (u.soldier.yaw, u.soldier.pitch);
-        let kicked = u.recoil.step(wc, aim, fired, dt, limits);
+        let scale = if u.aiming_down_sights() {
+            crate::ads::AdsClass::recoil_scale_of(wc)
+        } else {
+            1.0
+        };
+        // A trigger pull's kick already counts all its pellets
+        // ([`Recoil::kick_of`]): a shotgun's salvo kicks once.
+        let pulls = fired.div_ceil(wc.shots_per_salvo.max(1) as usize);
+        let kicked = u.recoil.step_scaled(wc, aim, pulls, dt, limits, scale);
         (u.soldier.yaw, u.soldier.pitch) = kicked;
         if let Some((_, to)) = turned.as_mut().filter(|(j, _)| *j == i) {
             to.0 += kicked.0 - aim.0;
@@ -301,5 +323,14 @@ mod tests {
         let mut r = Recoil::default();
         let (_, p) = r.step(&rifle(), (0.0, 1.4), 3, 1.0 / 30.0, LIMITS);
         assert_eq!(p, 1.4);
+    }
+
+    #[test]
+    fn aiming_down_the_sights_kicks_its_share() {
+        let c = rifle();
+        let (mut hip, mut ads) = (Recoil::default(), Recoil::default());
+        let (_, p) = hip.step(&c, (0.0, 0.0), 1, 1.0 / 30.0, LIMITS);
+        let (_, q) = ads.step_scaled(&c, (0.0, 0.0), 1, 1.0 / 30.0, LIMITS, 0.7);
+        assert!((q - 0.7 * p).abs() < 1e-7, "{p} {q}");
     }
 }

@@ -1295,10 +1295,19 @@ impl Sim {
                         matches!(self.units[i].controller, Controller::Player { .. })
                             && pad_i.pressed(buttons::FIRST_PERSON)
                             && (pad_i.tracked_combat.is_some() || !self.holds_melee(i));
+                    // `[ours]` Aim down sights (`crate::ads`): first person only.
+                    self.units[i].ads = self.units[i].first_person && pad_i.pressed(buttons::ADS);
                     self.tick_zoom(i, pad_i);
                     if let Some(z) = self.units[i].zoom {
                         consts.max_turn_speed /= z.divisor;
                         consts.max_pitch_speed /= z.divisor;
+                    }
+                    if self.units[i].aiming_down_sights() {
+                        let scale = crate::ads::AdsClass::move_scale_of(
+                            &self.weapon_classes[self.units[i].active_weapon().0],
+                        );
+                        consts.max_speed *= scale;
+                        consts.max_strafe_speed *= scale;
                     }
                     stepped = Some(self.units[i].soldier.grounded);
                     let rules = self.ground_rules;
@@ -1700,6 +1709,12 @@ impl Sim {
                 }
                 u.weapon
                     .set_posture(wc, stance_idx, move_mag, u.zoom.is_some());
+                // `[ours]` Aim down sights tightens the spread (`crate::ads`).
+                u.weapon.ads_spread = if u.aiming_down_sights() {
+                    crate::ads::AdsClass::spread_scale_of(wc)
+                } else {
+                    1.0
+                };
                 let was_reloading = u.weapon.reloading();
                 if p.pressed(buttons::RELOAD) {
                     u.weapon.start_reload_as(wc, infinite_ammo);

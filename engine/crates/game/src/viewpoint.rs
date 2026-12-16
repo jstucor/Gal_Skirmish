@@ -35,6 +35,17 @@ impl Viewpoint {
     }
 }
 
+/// `[ours]` The player's Aim Down Sights option (`core::ads`) on his pad:
+/// the held `buttons::ADS` bit set when `on`, cleared otherwise. Stamped
+/// beside the viewpoint, so a replay and a LAN peer see it as he chose it.
+pub fn stamp_ads(pad: PadState, on: bool) -> PadState {
+    let rest = pad.buttons & !buttons::ADS;
+    PadState {
+        buttons: if on { rest | buttons::ADS } else { rest },
+        ..pad
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ViewToggle {
     held: bool,
@@ -81,6 +92,16 @@ impl ScriptedView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ads_option_is_stamped_and_cleared() {
+        let pad = PadState {
+            buttons: buttons::FIRE | buttons::ADS,
+            ..PadState::default()
+        };
+        assert_eq!(stamp_ads(pad, false).buttons, buttons::FIRE);
+        assert_eq!(stamp_ads(stamp_ads(pad, false), true).buttons, pad.buttons);
+    }
 
     #[test]
     fn a_logged_tap_changes_the_view_and_an_untapped_log_passes_through() {

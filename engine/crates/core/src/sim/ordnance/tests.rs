@@ -1511,3 +1511,37 @@ fn recoil_kicks_the_aim_after_the_bolt_leaves() {
         * crate::recoil::KICK_OFF[0];
     assert!((pitch_on - pitch_off - kick).abs() < 1e-5, "{pitch_on} vs {pitch_off}");
 }
+
+/// `[ours]` A shotgun's salvo is one trigger pull: blaster recoil kicks it
+/// once (its kick already counts every pellet), not once a pellet.
+#[test]
+fn recoil_kicks_a_shotgun_salvo_once() {
+    let mut s = Sim::empty(5);
+    s.heightfield = Some(flat_ground());
+    s.blaster_recoil = true;
+    let mut shotgun = WeaponClass::bf1_rifle();
+    shotgun.shots_per_salvo = 6;
+    let kick = crate::recoil::Recoil::kick_of(&shotgun);
+    let wc = s.add_weapon_class(shotgun);
+    let p = s
+        .spawn(&UnitSpec {
+            weapon_class: wc,
+            ..UnitSpec::player_in_slot(0, 0, Vec3::ZERO)
+        })
+        .unwrap();
+    let i = p.index as usize;
+    s.units[i].soldier.pitch = 0.0;
+    for _ in 0..30 {
+        s.step(&[pad(buttons::FIRE)]);
+        if s.events.iter().any(|e| matches!(e, Event::Shot { .. })) {
+            let first = kick * crate::recoil::KICK_OFF[0];
+            assert!(
+                (s.units[i].soldier.pitch - first).abs() < 1e-5,
+                "{}",
+                s.units[i].soldier.pitch
+            );
+            return;
+        }
+    }
+    panic!("the shotgun never fired");
+}

@@ -667,6 +667,7 @@ impl SoldierVisuals {
         let mut parts = Vec::new();
         let mut additive = Vec::new();
         let mut bounds = None;
+        let mut positions = Vec::new();
         let mut wpath = side.join("weapons").join(format!("{wg}.glb"));
         let common = assets_dir.join(format!("common_{game}"));
         let shared = common.join("models").join(format!("{wg}.glb"));
@@ -700,6 +701,7 @@ impl SoldierVisuals {
                 Ok(cpu) => match crate::viewer::upload_character_submeshes(r, &cpu) {
                     Ok(up) => {
                         bounds = super::position_bounds(&cpu.positions);
+                        positions = cpu.positions.clone();
                         for (k, (mesh, mat, layer, flags)) in up.into_iter().enumerate() {
                             let tex = Self::texture(r, &side, mat, cpu.uv_scroll(k), cache);
                             parts.push((mesh, tex, layer, part_spec(r, cpu.spec_pass(k))));
@@ -711,16 +713,23 @@ impl SoldierVisuals {
                 Err(e) => eprintln!("weapon {wg}: {e:#} (no weapon drawn)"),
             }
         }
-        let nodes = pak::read_to_string(manifest::weapon_nodes_path(&side, wg))
-            .ok()
-            .and_then(|text| ron::from_str(&text).ok())
-            .unwrap_or_default();
+        let nodes: manifest::WeaponNodes =
+            pak::read_to_string(manifest::weapon_nodes_path(&side, wg))
+                .ok()
+                .and_then(|text| ron::from_str(&text).ok())
+                .unwrap_or_default();
         println!("weapon {wg}: {} parts", parts.len());
+        let fire = nodes
+            .iter()
+            .find(|n| n.name.eq_ignore_ascii_case(core::flash::DEFAULT_FIRE_POINT))
+            .map(|n| glam::Vec3::from(n.pos));
+        let sight = crate::first_person::ads::SightProfile::of(&positions, fire);
         WeaponAsset {
             parts,
             additive,
             nodes,
             bounds,
+            sight,
         }
     }
 

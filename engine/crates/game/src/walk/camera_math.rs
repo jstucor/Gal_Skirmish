@@ -64,6 +64,13 @@ pub fn chase_fov_y() -> f32 {
 /// targets by exp(-25 dt) per update (`re-zoom.md` §5).
 pub const ZOOM_EASE_RATE: f32 = 25.0;
 
+/// `[ours]` Aim down sights' raise curve (`core::ads`): smoothstep of the
+/// linear raise fraction, so the gun eases out of the hip and into the eye.
+pub fn ads_ease(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// The PS2's vertical tangent scale (`0.7666` = `tan(FOV / 2)` multiplier, `re-zoom.md` §5).
 pub const PS2_FOV_TAN_SCALE: f32 = 0.7666;
 

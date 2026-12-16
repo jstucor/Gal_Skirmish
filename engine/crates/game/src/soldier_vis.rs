@@ -169,6 +169,9 @@ pub struct WeaponAsset {
     /// The model's box, (least, most); `None` when no model was uploaded
     /// (the screens' fit, [`SoldierVisuals::still_outline`]).
     pub bounds: Option<(glam::Vec3, glam::Vec3)>,
+    /// `[ours]` Aim down sights: the model's top along its barrel
+    /// (`first_person::ads::SightProfile`); `None` when none was loaded.
+    pub sight: Option<crate::first_person::ads::SightProfile>,
 }
 
 /// What a screen soldier covers seen from above (x across the screen, z toward

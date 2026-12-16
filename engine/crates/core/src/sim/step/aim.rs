@@ -183,6 +183,20 @@ impl Sim {
             None => (u.weapon_class, u.weapon.reloading()),
         };
         let wc = &self.weapon_classes[class];
+        // `[ours]` Aim down sights (`crate::ads`): in first person with the
+        // option on, a weapon with sights zooms while ZOOM is held, at its
+        // own magnification; the cancels above still end it.
+        if u.ads && crate::ads::AdsClass::kind_of(wc).is_some() {
+            let held = human && pad.pressed(buttons::ZOOM) && !cancel && !reloading;
+            let value = crate::ads::AdsClass::zoom_of(wc);
+            self.units[i].zoom = held.then_some(crate::unit::Zoom {
+                step: 0,
+                value,
+                divisor: value,
+                scope: wc.zoom_first_person,
+            });
+            return;
+        }
         let step = u.zoom.map(|z| z.step);
         let step = if !human || cancel || !wc.zooms() || reloading {
             None

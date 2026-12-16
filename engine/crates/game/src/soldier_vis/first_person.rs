@@ -9,6 +9,7 @@ use crate::first_person::{
     Playback, CAMERA_BONE, WEAPON_BONE,
 };
 use crate::walk::{TeamTemplate, WalkSim};
+use core::fmath::FloatExt;
 use glam::{Mat4, Vec3};
 use render::{Camera, Renderer, SkinnedDrawCmd, SkinnedMeshHandle, TextureHandle};
 use std::collections::HashMap;
@@ -46,6 +47,9 @@ struct FpState {
     playback: Playback,
     shot_seen: Option<u64>,
     palette: Vec<Mat4>,
+    /// `[ours]` Aim down sights: the viewmodel's kick still easing out, in
+    /// shots ([`crate::first_person::ads::sight_move`]).
+    kick: f32,
 }
 
 #[derive(Default)]
@@ -259,11 +263,16 @@ impl FirstPersonVisuals {
                 playback: Playback::default(),
                 shot_seen: shot_tick,
                 palette: Vec::new(),
+                kick: 0.0,
             });
         }
         let state = self.state.as_mut().expect("first-person state");
         let shot = shot_tick.is_some() && shot_tick != state.shot_seen;
         state.shot_seen = shot_tick;
+        state.kick *= core::fmath::exp(-crate::first_person::ads::KICK_DECAY * dt);
+        if shot {
+            state.kick = (state.kick + 1.0).fmin(crate::first_person::ads::KICK_MAX);
+        }
         let (_, _, weapon_state) = u.active_weapon();
         let input = Input {
             weapon: hand.class,
@@ -309,13 +318,7 @@ impl FirstPersonVisuals {
         let (gun, _) = class.weapon_of(hand.slot);
         let weapon = gun.and_then(|g| self.weapons.get(g))?;
         let camera = walk.camera();
-        let eye = camera.view().inverse();
-        let model = model_matrix(
-            eye,
-            bone_global(&a.asset.skeleton, &state.palette, a.camera),
-            class.bf2,
-            frame_scale(camera.fov_y, class.bf2),
-        );
+        let model = self.placed(walk, &camera, a, state, class.bf2, hand.class, weapon);
         let at: Mat4 = model * bone_global(&a.asset.skeleton, &state.palette, bone);
         let name = walk
             .sim
@@ -324,6 +327,52 @@ impl FirstPersonVisuals {
             .and_then(|w| w.flash.as_ref())
             .map_or(core::flash::DEFAULT_FIRE_POINT, |f| f.fire_point.as_str());
         Some((i, fire_point(at, &weapon.nodes, name)))
+    }
+}
+
+impl FirstPersonVisuals {
+    /// The arms' model matrix: BF2's, with `[ours]` aim down sights' move
+    /// (`crate::first_person::ads`) the walk's raise of the way to the
+    /// sights of the gun `weapon` of class `class`.
+    #[allow(clippy::too_many_arguments)]
+    fn placed(
+        &self,
+        walk: &WalkSim,
+        camera: &Camera,
+        a: &FpArms,
+        state: &FpState,
+        bf2: bool,
+        class: usize,
+        weapon: &WeaponAsset,
+    ) -> Mat4 {
+        use crate::first_person::ads;
+        let skel = &a.asset.skeleton;
+        let rig =
+            bone_global(skel, &state.palette, a.camera) * crate::first_person::camera_offset(bf2);
+        let t = crate::walk::ads_ease(walk.ads_t);
+        let wc = walk.sim.weapon_classes.get(class);
+        let kind = wc.and_then(core::ads::AdsClass::kind_of);
+        let lift = match (a.weapon, kind) {
+            (Some(bone), Some(kind)) if t > 0.0 => {
+                let eye = wc
+                    .and_then(|c| c.ads.eye)
+                    .unwrap_or_else(|| ads::eye_distance(kind));
+                let sight = wc
+                    .and_then(|c| c.ads.sight.map(Vec3::from))
+                    .or_else(|| weapon.sight.as_ref().map(|p| p.sight_for(kind, eye)));
+                match sight {
+                    Some(sight) => {
+                        let gun = rig * bone_global(skel, &state.palette, bone);
+                        let t = t * ads::lift_share(kind);
+                        ads::sight_move(gun, sight, eye, t, state.kick)
+                    }
+                    None => Mat4::IDENTITY,
+                }
+            }
+            _ => Mat4::IDENTITY,
+        };
+        let frame = frame_scale(camera.fov_y, bf2);
+        camera.view().inverse() * Mat4::from_scale(Vec3::new(frame, frame, 1.0)) * lift * rig
     }
 }
 
@@ -354,13 +403,18 @@ impl SoldierVisuals {
         let hand = self.hand_of(u, &walk.sim.weapon_classes);
         let (gun, _) = class.weapon_of(hand.slot);
         let skel = &a.asset.skeleton;
-        let eye = camera.view().inverse();
-        let model = model_matrix(
-            eye,
-            bone_global(skel, &state.palette, a.camera),
-            class.bf2,
-            frame_scale(camera.fov_y, class.bf2),
-        );
+        let weapon = gun.and_then(|g| self.fp.weapons.get(g));
+        let model = match weapon {
+            Some(w) => self
+                .fp
+                .placed(walk, camera, a, state, class.bf2, hand.class, w),
+            None => model_matrix(
+                camera.view().inverse(),
+                bone_global(skel, &state.palette, a.camera),
+                class.bf2,
+                frame_scale(camera.fov_y, class.bf2),
+            ),
+        };
         for (mesh, tex, layer) in &a.meshes {
             skinned.push(SkinnedDrawCmd {
                 mesh: *mesh,
@@ -375,7 +429,7 @@ impl SoldierVisuals {
                 )),
             });
         }
-        if let (Some(bone), Some(weapon)) = (a.weapon, gun.and_then(|g| self.fp.weapons.get(g))) {
+        if let (Some(bone), Some(weapon)) = (a.weapon, weapon) {
             let at: Mat4 = model * bone_global(skel, &state.palette, bone);
             if !hand.hidden {
                 weapon.part_draws(at, &mut draws);

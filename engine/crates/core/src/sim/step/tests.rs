@@ -1837,3 +1837,48 @@ fn a_jump_holds_the_trigger_off_until_it_lands() {
     }
     assert!(s.unit(h).unwrap().weapon.shots_fired > shots);
 }
+
+/// `[ours]` Aim down sights (`crate::ads`): with the option bit in first
+/// person the zoom is held - on while ZOOM is down, off at the release - at
+/// the class's sights magnification; it slows him and tightens his spread.
+/// Without the bit, or in third person, BF2's press toggle is unchanged.
+#[test]
+fn aiming_down_sights_holds_the_zoom_slows_and_tightens() {
+    let fp = buttons::FIRST_PERSON | buttons::ADS;
+    let mut s = zoom_sim(GroundRules::Bf2);
+    s.step(&[pad(fp)]);
+    for _ in 0..5 {
+        s.step(&[pad(fp | buttons::ZOOM)]);
+        let z = s.units[0].zoom.expect("held: aiming");
+        assert_eq!((z.value, z.divisor, z.scope), (1.5, 1.5, false));
+        assert!(s.units[0].aiming_down_sights());
+    }
+    assert_eq!(s.units[0].weapon.ads_spread, 0.5);
+    s.step(&[pad(fp)]);
+    assert_eq!(s.units[0].zoom, None, "released: back to the hip");
+    s.step(&[pad(fp)]);
+    assert_eq!(s.units[0].weapon.ads_spread, 1.0);
+    // The sniper rifle's sights are its scope at full power.
+    tap(&mut s, fp | buttons::SWITCH_WEAPON);
+    s.step(&[pad(fp | buttons::ZOOM)]);
+    let z = s.units[0].zoom.unwrap();
+    assert_eq!((z.value, z.scope), (8.0, true));
+    // Third person: the option changes nothing.
+    let mut s = zoom_sim(GroundRules::Bf2);
+    assert_eq!(tap(&mut s, buttons::ADS | buttons::ZOOM), Some(2.5));
+    assert!(!s.units[0].ads);
+    // Slower while aiming: a run with the sights up covers less ground.
+    let run = |aim: u32| {
+        let mut s = zoom_sim(GroundRules::Bf2);
+        for _ in 0..30 {
+            s.step(&[PadState {
+                ly: 32767,
+                buttons: fp | aim,
+                ..Default::default()
+            }]);
+        }
+        s.units[0].soldier.pos.length()
+    };
+    let (hip, ads) = (run(0), run(buttons::ZOOM));
+    assert!(ads < 0.8 * hip && ads > 0.5 * hip, "hip {hip} ads {ads}");
+}

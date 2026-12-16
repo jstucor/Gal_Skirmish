@@ -58,6 +58,10 @@ pub(in crate::windowed) struct PlayerInput {
     pub resume_gate: core::sim::HeldEat,
     view_toggle: game::viewpoint::ViewToggle,
     viewpoint: game::viewpoint::Viewpoint,
+    /// `[ours]` A player after the first: their Aim Down Sights option
+    /// (`core::ads`), from their seat profile (the first player's is stamped
+    /// from the host's before [`SplitState::finish_pads`]).
+    pub ads: bool,
     pub rumble_effect: Option<gilrs::ff::Effect>,
     /// A player after the first: the control context their pad table is for, and that table
     /// (their seat profile's per-context layout, as `App::context_gamepad` is the first's).
@@ -77,6 +81,7 @@ impl PlayerInput {
             resume_gate: core::sim::HeldEat::default(),
             view_toggle: game::viewpoint::ViewToggle::default(),
             viewpoint,
+            ads: false,
             rumble_effect: None,
             pad_context: None,
             pad_map: None,
@@ -389,6 +394,10 @@ impl SplitState {
                 .inputs
                 .get(i)
                 .map_or(Default::default(), |p| p.viewpoint);
+            let pad = match self.inputs.get(i) {
+                Some(p) if i > 0 => game::viewpoint::stamp_ads(pad, p.ads),
+                _ => pad,
+            };
             out[usize::from(walk.local_slot_of(i))] = view.stamp(pad);
         }
         out
@@ -1032,6 +1041,7 @@ impl App {
                 }
                 if let Some(input) = split.inputs.get_mut(k) {
                     input.viewpoint = p.settings.viewpoint;
+                    input.ads = p.settings.aim_down_sights;
                 }
                 // Their own FOV (issue #194 B10: the Game Menu's FOV row is theirs).
                 let fov = game::walk::clamp_fov_scale(p.settings.fov_scale);

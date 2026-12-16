@@ -1250,9 +1250,11 @@ pub(super) fn hud_model_for_view(
         .sim
         .is_leaving(walk.player)
         .then(|| feed.leaving_text());
+    // `[ours]` Aiming down iron sights: the sights are the reticle.
     let reticle =
         (on_foot || droid.is_some() || guided.is_some() || game::hud_feed::armed_seat(walk))
-            .then(|| game::hud_feed::reticle_relation(&walk.sim, slot));
+            .then(|| game::hud_feed::reticle_relation(&walk.sim, slot))
+            .filter(|_| !walk.ads_hides_reticle());
     // `[ours]` A mod script's `SetFlagGameplayType("1flag" | "2flag")` turns
     // the CTF scores on; a stock campaign keeps them off as before.
     let mod_flag_hud =

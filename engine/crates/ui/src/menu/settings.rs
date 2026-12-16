@@ -62,6 +62,7 @@ impl SettingsPage {
                 Reinforcements,
                 CareerAwards,
                 BlasterRecoil,
+                AimDownSights,
                 Cheats,
                 PlayerName,
             ],

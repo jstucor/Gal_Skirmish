@@ -25,6 +25,7 @@ use super::*;
 pub struct LocalView {
     pub(super) zoom_s: f32,
     pub(super) zoom_fov_mix: f32,
+    pub(super) ads_t: f32,
     pub(super) cam_place: Option<(f32, Vec3)>,
     pub(super) cam_jet_lag: Vec3,
     pub(super) cam_flyer: Option<FlyerCam>,
@@ -72,6 +73,7 @@ impl Default for LocalView {
         LocalView {
             zoom_s: 1.0,
             zoom_fov_mix: 0.0,
+            ads_t: 0.0,
             cam_place: None,
             cam_jet_lag: Vec3::ZERO,
             cam_flyer: None,
@@ -550,6 +552,7 @@ impl WalkSim {
         let v = &mut l.view;
         swap(&mut self.zoom_s, &mut v.zoom_s);
         swap(&mut self.zoom_fov_mix, &mut v.zoom_fov_mix);
+        swap(&mut self.ads_t, &mut v.ads_t);
         swap(&mut self.cam_place, &mut v.cam_place);
         swap(&mut self.cam_jet_lag, &mut v.cam_jet_lag);
         swap(&mut self.cam_flyer, &mut v.cam_flyer);

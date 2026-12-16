@@ -1883,6 +1883,7 @@ impl App {
                     let seat = f.seats.seat_number(k);
                     if let Some(p) = self.split_profiles.get(seat).and_then(Option::as_ref) {
                         f.inputs[k].set_viewpoint(p.settings.viewpoint);
+                        f.inputs[k].ads = p.settings.aim_down_sights;
                         let fov = game::walk::clamp_fov_scale(p.settings.fov_scale);
                         walk.with_local(k, |w| w.fov_scale = fov);
                     }

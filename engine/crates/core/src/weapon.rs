@@ -368,6 +368,8 @@ pub struct WeaponClass {
     /// (ODF `RecoilCenterSpeed`, degrees a second); `None`:
     /// [`crate::recoil::CENTER_SPEED`].
     pub recoil_center: Option<f32>,
+    /// `[ours]` Aim down sights' per-weapon keys (`crate::ads`).
+    pub ads: crate::ads::AdsClass,
     pub ordnance: OrdnanceClass,
     /// BF2's `SecondaryOrdnanceName` / `SecondaryOrdnancePeriod`: the TRACER
     /// round fired beside the primary ([`Secondary`]). `None` on every class
@@ -599,6 +601,7 @@ impl Default for WeaponClass {
             recoil_kick: None,
             recoil_sway: None,
             recoil_center: None,
+            ads: Default::default(),
             ordnance: OrdnanceClass::default(),
             secondary: None,
             fire_sound: None,
@@ -731,6 +734,10 @@ pub struct WeaponState {
     pub spread: f32,
     pub spread_mult: f32,
     pub posture_base: f32,
+    /// `[ours]` The share of the spread he keeps while aiming down the
+    /// sights (`crate::ads`); 1.0 otherwise. Written with the posture every
+    /// tick; HASHED only when not 1.0.
+    pub ads_spread: f32,
     /// Rounds in the clip (BF2 int model; BF1's clip fraction is equivalent).
     pub clip: u32,
     /// Spare rounds outside the clip.
@@ -852,6 +859,7 @@ impl WeaponState {
             spread: Self::spread_floor(class, human, 1.0),
             spread_mult: 1.0,
             posture_base: 0.0,
+            ads_spread: 1.0,
             clip: class.rounds_per_clip,
             spare: reserve_clips.saturating_mul(class.rounds_per_clip),
             reload_timer: 0.0,
@@ -1006,7 +1014,7 @@ impl WeaponState {
 
     /// Effective half-angles at fire time (vtbl+0x44 / +0x40).
     pub fn pitch_spread(&self, c: &WeaponClass) -> f32 {
-        self.spread.fmax(0.0) + self.posture_base + c.pitch_spread
+        (self.spread.fmax(0.0) + self.posture_base + c.pitch_spread) * self.ads_spread
     }
     /// `max(spreadState, 0) + postureBase + <the YawSpread slot>`
     /// (B2:323416 / B1:211316). The AI sniper table occupies that last slot
@@ -1015,7 +1023,8 @@ impl WeaponState {
     /// (`analysis/re-ai-sniper.md` §2; the same document's §4.2 corrects
     /// `re-blaster-damage.md` §4.3, which said otherwise).
     pub fn yaw_spread(&self, c: &WeaponClass) -> f32 {
-        self.spread.fmax(0.0) + self.posture_base + self.ai_dispersion.unwrap_or(c.yaw_spread)
+        (self.spread.fmax(0.0) + self.posture_base + self.ai_dispersion.unwrap_or(c.yaw_spread))
+            * self.ads_spread
     }
 
     /// SetPostureSpread (BF1 FUN_002889b0 / BF2 0x32e438), called by the
@@ -1438,6 +1447,10 @@ impl WeaponState {
         if self.passed != 0 {
             eat(b"PASS");
             eat(&self.passed.to_le_bytes());
+        }
+        if self.ads_spread != 1.0 {
+            eat(b"ADS");
+            eat(&self.ads_spread.hash_bits().to_le_bytes());
         }
         if self.tilt_index != 0 {
             eat(b"tilt");

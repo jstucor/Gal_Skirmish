@@ -242,6 +242,7 @@ pub fn apply_menu_action(
         | MenuAction::SetGraphicsTier(_)
         | MenuAction::SetAutoQuality(_)
         | MenuAction::SetBlasterRecoil(_)
+        | MenuAction::SetAimDownSights(_)
         | MenuAction::SetWindowMode(_)
         | MenuAction::CycleInputIcons(_)
         | MenuAction::ToggleViewpoint

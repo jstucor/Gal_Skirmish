@@ -84,6 +84,9 @@ pub mod buttons {
     pub const FLYER_REVERSE: u32 = 1 << 28;
     /// Dedicated keyboard equivalent of the controller's contextual stunt button.
     pub const FLYER_TRICK: u32 = 1 << 29;
+    /// `[ours]` The player's Aim Down Sights option, held while it is on
+    /// (`crate::ads`); stamped by the window like [`FIRST_PERSON`].
+    pub const ADS: u32 = crate::ads::ADS;
 }
 
 pub const LOOK_UNIT: f32 = 1.0 / 65536.0;

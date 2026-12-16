@@ -157,6 +157,10 @@ pub struct Settings {
     /// `[ours]` Host option: blaster recoil (`core::recoil`), off by default.
     #[serde(default)]
     pub blaster_recoil: bool,
+    /// `[ours]` Aim down sights in first person (`core::ads`), off by
+    /// default: the player's own, stamped on his pad as `buttons::ADS`.
+    #[serde(default)]
+    pub aim_down_sights: bool,
     /// FOV option: a multiplier on the PS2 chase camera's vertical FOV (1.0 =
     /// the PS2's framing; `game::walk::FOV_SCALE_RANGE`). Hor+ either way.
     #[serde(default = "one")]
@@ -358,6 +362,7 @@ impl Default for Settings {
             team_handicap_on: true,
             career_awards: true,
             blaster_recoil: false,
+            aim_down_sights: false,
             fov_scale: 1.0,
             music_volume: 1.0,
             effects_volume: 1.0,

@@ -284,9 +284,52 @@ impl WalkSim {
         self.sim.unit(self.player).is_some_and(|u| u.eye_view())
     }
 
-    /// Are first-person arms and gun drawn in the player's view?
+    /// Are first-person arms and gun drawn in the player's view? BF2 hides
+    /// them while zoomed; `[ours]` aiming down the sights keeps them up
+    /// until a scope's overlay takes the view ([`WalkSim::ads_scope_up`]).
     pub fn shows_first_person_arms(&self) -> bool {
-        self.in_eye_view() && self.sim.unit(self.player).is_some_and(|u| u.zoom.is_none())
+        self.in_eye_view()
+            && self
+                .sim
+                .unit(self.player)
+                .is_some_and(|u| u.zoom.is_none() || (u.ads && !self.ads_scope_up()))
+    }
+
+    /// `[ours]` Aim down sights (`core::ads`) for the player: his weapon's
+    /// sights magnification, its raise time and whether he aims now;
+    /// `None` when the option is off, out of first person or with a weapon
+    /// that has no sights.
+    pub fn ads_raise(&self) -> Option<(f32, f32, bool)> {
+        let u = self.sim.unit(self.player)?;
+        if !(u.ads && u.first_person_view()) {
+            return None;
+        }
+        let c = self.sim.weapon_classes.get(u.active_weapon().0)?;
+        core::ads::AdsClass::kind_of(c)?;
+        let value = u
+            .zoom
+            .map_or_else(|| core::ads::AdsClass::zoom_of(c), |z| z.value);
+        Some((value, core::ads::AdsClass::time_of(c), u.zoom.is_some()))
+    }
+
+    /// `[ours]` Is a scoped weapon's sights fully up, so the scope's overlay
+    /// shows instead of the gun (aim down sights)?
+    pub fn ads_scope_up(&self) -> bool {
+        self.ads_t >= 1.0
+            && self
+                .sim
+                .unit(self.player)
+                .is_some_and(|u| u.ads && u.scoped())
+    }
+
+    /// `[ours]` Are the iron sights raised far enough that the reticle
+    /// gives way to them (aim down sights, not a scope)?
+    pub fn ads_hides_reticle(&self) -> bool {
+        self.ads_t > 0.5
+            && self
+                .sim
+                .unit(self.player)
+                .is_some_and(|u| u.aiming_down_sights() && !u.scoped())
     }
 
     /// One tick of the camera collision's stored fraction

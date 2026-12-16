@@ -345,5 +345,7 @@ pub fn bone_global(skel: &Skeleton, palette: &[Mat4], bone: usize) -> Mat4 {
     palette[bone] * skel.global_bind[bone]
 }
 
+pub mod ads;
+
 #[cfg(test)]
 mod tests;

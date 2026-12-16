@@ -227,6 +227,7 @@ pub struct Pose {
     pub projectiles: Vec<ProjectilePose>,
     pub zoom_s: f32,
     pub zoom_fov_mix: f32,
+    pub ads_t: f32,
     pub cam_place: Option<(f32, Vec3)>,
     pub cam_pull: f32,
     pub cam_flyer: Option<crate::walk::FlyerCam>,
@@ -314,6 +315,7 @@ impl Pose {
         );
         self.zoom_s = walk.zoom_s;
         self.zoom_fov_mix = walk.zoom_fov_mix;
+        self.ads_t = walk.ads_t;
         self.cam_place = walk.cam_place;
         self.cam_pull = walk.cam_pull;
         self.cam_flyer = walk.cam_flyer;
@@ -356,6 +358,7 @@ impl Pose {
         }
         walk.zoom_s = self.zoom_s;
         walk.zoom_fov_mix = self.zoom_fov_mix;
+        walk.ads_t = self.ads_t;
         walk.cam_place = self.cam_place;
         walk.cam_pull = self.cam_pull;
         walk.cam_flyer = self.cam_flyer;
@@ -482,6 +485,7 @@ pub fn blend(prev: &Pose, cur: &Pose, t: f32) -> Pose {
     }
     out.zoom_s = mix(prev.zoom_s, cur.zoom_s, t);
     out.zoom_fov_mix = mix(prev.zoom_fov_mix, cur.zoom_fov_mix, t);
+    out.ads_t = mix(prev.ads_t, cur.ads_t, t);
     out.cam_pull = mix(prev.cam_pull, cur.cam_pull, t);
     if let (Some(p), Some(c)) = (prev.cam_guided, cur.cam_guided) {
         if p.rocket == c.rocket {

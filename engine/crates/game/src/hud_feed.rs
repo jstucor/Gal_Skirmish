@@ -24,6 +24,10 @@ pub fn scope_view(walk: &crate::walk::WalkSim) -> Option<ui::hud_scope::ScopeVie
     if !(me.alive && me.mount.is_none() && me.scoped() && walk.zoom_s > 1.0) {
         return None;
     }
+    // `[ours]` Aiming down a scope's sights: the overlay once they are up.
+    if me.ads && !walk.ads_scope_up() {
+        return None;
+    }
     Some(ui::hud_scope::ScopeView)
 }
 

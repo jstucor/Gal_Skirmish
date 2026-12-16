@@ -158,6 +158,7 @@ pub const SETTING_SCOPES: &[(&str, SettingScope)] = {
         ("assist_intensity", Player),
         ("aim_assist", Player),
         ("career_awards", Player),
+        ("aim_down_sights", Player),
         ("fov_scale", Player),
         ("mouse_sensitivity", Player),
         ("pad_look_sensitivity", Player),
