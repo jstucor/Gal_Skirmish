@@ -229,6 +229,8 @@ pub fn apply_menu_action(
         | MenuAction::SetDialogueVolume(_)
         | MenuAction::SetFpsCounter(_)
         | MenuAction::SetNetworkMeter(_)
+        | MenuAction::SetMinimalHud(_)
+        | MenuAction::SetSpreadReticle(_)
         | MenuAction::EditPlayerName
         | MenuAction::EditBindings(..)
         | MenuAction::SetRumble(_)

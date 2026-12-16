@@ -1053,6 +1053,8 @@ impl winit::application::ApplicationHandler for App {
                                 self.profile.settings.fps_counter,
                             ),
                             network_meter: self.profile.settings.network_meter,
+                            minimal_hud: self.profile.settings.minimal_hud,
+                            spread_reticle: self.profile.settings.spread_reticle,
                             player_name: self.profile.name.clone(),
                             team_size_pct: walk.team_size_pct,
                             reinforcements_pct: walk.reinforcement_pct,
@@ -1362,6 +1364,8 @@ impl winit::application::ApplicationHandler for App {
                                     self.profile.settings.fps_counter,
                                 ),
                                 network_meter: self.profile.settings.network_meter,
+                                minimal_hud: self.profile.settings.minimal_hud,
+                                spread_reticle: self.profile.settings.spread_reticle,
                                 player_name: self.profile.name.clone(),
                                 class_choices: self.pause_menu.class_picker_model(walk),
                                 cursor: self.pause_menu.cursor,
@@ -2278,6 +2282,16 @@ impl winit::application::ApplicationHandler for App {
                         let stereo_cam = stereo_view.as_ref().map(|v| (&v.camera, v.aspect));
                         hud_model_for_view(walk, &mut self.feed, hud_aspect, stereo_cam)
                     });
+                    // `[ours]` The Minimal HUD and Spread reticle options. The
+                    // pins are drawn over the one-screen HUD only (`ui::hud::draw_hud`):
+                    // split cells and VR keep BF2's reticle.
+                    if let Some(m) = hud.as_mut() {
+                        let s = &self.profile.settings;
+                        m.minimal = s.minimal_hud;
+                        if !s.spread_reticle || split_on || stereo_view.is_some() {
+                            m.spread_pins = None;
+                        }
+                    }
                     if split_on {
                         let feeds = &mut self.split_feeds;
                         split_models.push(
@@ -2295,6 +2309,10 @@ impl winit::application::ApplicationHandler for App {
                         ) {
                             split_models.push(model);
                             split_spawn_up.push(spawn_up);
+                        }
+                        for m in split_models.iter_mut().flatten() {
+                            m.minimal = self.profile.settings.minimal_hud;
+                            m.spread_pins = None;
                         }
                     }
                     // Issue #182: the teammate view's hint names the device in use.

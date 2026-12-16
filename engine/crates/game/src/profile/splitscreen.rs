@@ -186,6 +186,8 @@ pub const SETTING_SCOPES: &[(&str, SettingScope)] = {
         // Counters.
         ("fps_counter", Host),
         ("network_meter", Host),
+        ("minimal_hud", Host),
+        ("spread_reticle", Host),
         // Graphics and the window.
         ("graphics_tier", Host),
         ("colour_style", Host),

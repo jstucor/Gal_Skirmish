@@ -261,22 +261,22 @@ pub(crate) fn saves_digest(size: [f32; 2]) -> u64 {
 /// Menu column: only the Graphics settings page's frames differ.
 const PINS: [[u64; 3]; 4] = [
     [
-        0x6390_a530_1a1b_69ba,
+        0xaa82_b629_1834_b55b,
         0xb4e0_d239_e9f1_5395,
         0x7717_053c_a0bb_0d9b,
     ],
     [
-        0x182c_dec7_cefc_62da,
+        0x3207_90cc_85c4_9ace,
         0x7ebd_753a_812b_4adf,
         0x5779_9dc2_2b3d_c8b2,
     ],
     [
-        0x7023_963b_86e2_3048,
+        0xa37b_9e3d_eac5_a4d3,
         0x7587_4b23_1ff4_1566,
         0xcb6c_3c35_aa9c_78b1,
     ],
     [
-        0x8656_0671_dc66_5b91,
+        0x427a_21b5_c786_b44f,
         0x612b_0891_9638_242a,
         0xd459_3c4e_c0e5_9673,
     ],

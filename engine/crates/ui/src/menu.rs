@@ -147,6 +147,10 @@ pub struct MenuModel {
     pub fps_counter: FpsCounter,
     /// Issue #168: the LAN net meter overlay (F7).
     pub network_meter: bool,
+    /// `[ours]` The Minimal HUD option (`ui::hud::HudModel::minimal`).
+    pub minimal_hud: bool,
+    /// `[ours]` The Spread reticle option (`ui::hud::SpreadPins`).
+    pub spread_reticle: bool,
     /// Issue #168: the name other players see (Game Options' Player name).
     pub player_name: String,
 
@@ -311,6 +315,10 @@ pub enum MenuAction {
     SetFpsCounter(FpsCounter),
     /// Issue #168: the net meter overlay on or off.
     SetNetworkMeter(bool),
+    /// `[ours]` The Minimal HUD option on or off.
+    SetMinimalHud(bool),
+    /// `[ours]` The four-pin Spread reticle on or off.
+    SetSpreadReticle(bool),
     /// Issue #168: the shell's Player name row opens its text box.
     EditPlayerName,
     EditBindings(SettingsPage, ControlContext),
@@ -492,6 +500,10 @@ pub enum Row {
     ResetGraphics,
     FpsCounter,
     NetworkMeter,
+    /// `[ours]` Minimal HUD: On / Off.
+    MinimalHud,
+    /// `[ours]` Spread Reticle: On / Off.
+    SpreadReticle,
     /// Issue #168: the LAN player name (edited in the shell only).
     PlayerName,
     Assist,
@@ -656,6 +668,8 @@ pub fn press(m: &MenuModel, row: Row) -> Option<MenuAction> {
         Row::FlightControls => MenuAction::ToggleFlightControls,
         Row::FpsCounter => MenuAction::SetFpsCounter(m.fps_counter.toggled()),
         Row::NetworkMeter => MenuAction::SetNetworkMeter(!m.network_meter),
+        Row::MinimalHud => MenuAction::SetMinimalHud(!m.minimal_hud),
+        Row::SpreadReticle => MenuAction::SetSpreadReticle(!m.spread_reticle),
         Row::AutoQuality => MenuAction::SetAutoQuality(!m.auto_quality),
         Row::BlasterRecoil => MenuAction::SetBlasterRecoil(!m.blaster_recoil),
         Row::AimDownSights => MenuAction::SetAimDownSights(!m.aim_down_sights),
@@ -738,6 +752,16 @@ fn own_row_help(m: &MenuModel, row: Row) -> Option<String> {
         return Some(why.to_owned());
     }
     match row {
+        Row::MinimalHud => Some(
+            "Hides the kill feed, the points pop-up and the target's name and health. \
+             Health, ammo, reinforcements and the minimap stay."
+                .to_owned(),
+        ),
+        Row::SpreadReticle => Some(
+            "Four pins that open with your weapon's current spread, in place of the \
+             standard reticle, on foot in a one-screen game."
+                .to_owned(),
+        ),
         // Over, the round keeps its teams; the value is the next round's.
         Row::AiCap if m.in_shell.is_none() && m.outcome_line.is_some() => Some(format!(
             "{}\nChanges apply from the next round.",
@@ -886,6 +910,8 @@ pub fn row_scope(row: Row) -> Option<RowScope> {
         | Row::ResetGraphics
         | Row::FpsCounter
         | Row::NetworkMeter
+        | Row::MinimalHud
+        | Row::SpreadReticle
         | Row::TerrainLod
         | Row::HardShadows
         | Row::SceneSoftness
@@ -938,6 +964,8 @@ pub fn action_scope(a: MenuAction) -> Option<RowScope> {
         | MenuAction::SetDialogueVolume(_)
         | MenuAction::SetFpsCounter(_)
         | MenuAction::SetNetworkMeter(_)
+        | MenuAction::SetMinimalHud(_)
+        | MenuAction::SetSpreadReticle(_)
         | MenuAction::SetSplitTwoPlayer(_)
         | MenuAction::MoveSplitScreen { .. }
         | MenuAction::SetSplitNameTags(_)
@@ -1005,6 +1033,8 @@ pub(crate) fn is_value_row(row: Row) -> bool {
             | Row::DialogueVolume
             | Row::FpsCounter
             | Row::NetworkMeter
+            | Row::MinimalHud
+            | Row::SpreadReticle
             | Row::AutoQuality
             | Row::BlasterRecoil
             | Row::AimDownSights
@@ -1216,6 +1246,12 @@ fn navigate_steps(m: &MenuModel, input: MenuInput, step: StepSize) -> (usize, Ve
         }
         Row::NetworkMeter if single && adjust => {
             actions.push(MenuAction::SetNetworkMeter(!m.network_meter));
+        }
+        Row::MinimalHud if single && adjust => {
+            actions.push(MenuAction::SetMinimalHud(!m.minimal_hud));
+        }
+        Row::SpreadReticle if single && adjust => {
+            actions.push(MenuAction::SetSpreadReticle(!m.spread_reticle));
         }
         Row::Rumble if single && adjust => {
             let i = rumble_level(m.rumble_strength);
@@ -1705,6 +1741,8 @@ pub(crate) fn row_text(m: &MenuModel, row: Row) -> (String, Option<String>) {
         Row::AimDownSights => ("Aim Down Sights".into(), on_off(m.aim_down_sights)),
         Row::WindowMode => ("Display Mode".into(), Some(m.window_mode.label().into())),
         Row::NetworkMeter => ("Network Meter".into(), on_off(m.network_meter)),
+        Row::MinimalHud => ("Minimal HUD".into(), on_off(m.minimal_hud)),
+        Row::SpreadReticle => ("Spread Reticle".into(), on_off(m.spread_reticle)),
         Row::Cheats => (m.texts.cheats.clone(), None),
         Row::Restart => (m.texts.restart.clone(), None),
         Row::PageBack => ("Back".into(), None),

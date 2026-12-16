@@ -1468,7 +1468,32 @@ pub(super) fn hud_model_for_view(
         ),
         // Filled by the window's frame for a LAN or split view (`events.rs`).
         name_tags: Vec::new(),
+        // `[ours]` The window's frame sets these from the player's options
+        // (`events.rs`): the Minimal HUD, and the Spread reticle's pins kept
+        // only where that option is on.
+        minimal: false,
+        spread_pins: spread_pins(walk, on_foot),
     }
+}
+
+/// `[ours]` The Spread reticle's pins for the weapon in the player's hand:
+/// on foot and unscoped only (seats, droids and the sniper scope keep their
+/// own reticles). Its half-widths are the ones the next shot is drawn from
+/// (`core::weapon::WeaponState::yaw_spread` / `pitch_spread`), so the pins
+/// open as the weapon's spread grows and close as it recovers.
+fn spread_pins(walk: &WalkSim, on_foot: bool) -> Option<ui::hud::SpreadPins> {
+    if !on_foot || game::hud_feed::scope_view(walk).is_some() {
+        return None;
+    }
+    let me = &walk.sim.units[walk.player.index as usize];
+    let (class, _, state) = me.active_weapon();
+    let c = walk.sim.weapon_classes.get(class)?;
+    let (s, co) = core::fmath::sin_cos(walk.fov_y() * 0.5);
+    Some(ui::hud::SpreadPins::from_spread(
+        state.yaw_spread(c),
+        state.pitch_spread(c),
+        s / co,
+    ))
 }
 
 /// Issue #182: the teammate view's switch hint on keyboard and mouse: a
