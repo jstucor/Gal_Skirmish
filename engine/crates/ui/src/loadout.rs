@@ -15,7 +15,7 @@
 //! takes its role from `crate::typography`.
 
 use crate::typography::{
-    self, BODY, HELP, ITEM, LIST, TITLE, TextStyle, Tint, egui_color, egui_font, tint,
+    self, BODY, HELP, ITEM, LIST, TAG, TITLE, TextStyle, Tint, egui_color, egui_font, tint,
 };
 use egui::{Align2, Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2};
 
@@ -838,13 +838,13 @@ fn draw_gunsmith_page(
             let r = text(
                 p,
                 ctx,
-                f.at(ex, y + 25.0),
+                f.at(ex, y + 27.0),
                 Align2::LEFT_TOP,
-                &LIST,
+                &TAG,
                 t,
                 &format!("{sign}{e}"),
             );
-            ex += r.width() / f.ppu + 10.0;
+            ex += r.width() / f.ppu + 7.0;
         }
         y += h;
     }

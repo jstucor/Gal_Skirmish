@@ -161,14 +161,24 @@ pub const READOUT: TextStyle = TextStyle {
     ..SMALL
 };
 
+/// `[ours]` A small tag under a list row: the loadout gunsmith's "+Range"
+/// / "-Aim Speed" effects (the maintainer, 2026-12-16: LIST read too big
+/// there). The tiny set, two thirds of LIST.
+pub const TAG: TextStyle = TextStyle {
+    size: 10.0,
+    line: 10.0,
+    ..TINY
+};
+
 /// Every role, for the tests and the egui fonts.
-pub const ROLES: [(&str, TextStyle); 6] = [
+pub const ROLES: [(&str, TextStyle); 7] = [
     ("TITLE", TITLE),
     ("ITEM", ITEM),
     ("HELP", HELP),
     ("BODY", BODY),
     ("LIST", LIST),
     ("READOUT", READOUT),
+    ("TAG", TAG),
 ];
 
 /// A colour role: display RGB 0..255 and alpha.
