@@ -1041,7 +1041,7 @@ impl App {
                 }
                 if let Some(input) = split.inputs.get_mut(k) {
                     input.viewpoint = p.settings.viewpoint;
-                    input.ads = p.settings.aim_down_sights;
+                    input.ads = true;
                 }
                 // Their own FOV (issue #194 B10: the Game Menu's FOV row is theirs).
                 let fov = game::walk::clamp_fov_scale(p.settings.fov_scale);

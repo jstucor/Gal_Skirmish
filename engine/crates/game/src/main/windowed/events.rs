@@ -969,10 +969,9 @@ impl winit::application::ApplicationHandler for App {
                             eprintln!("profile autosave failed: {e:#}");
                         }
                     }
-                    // `[ours]` The first player's Aim Down Sights option (`core::ads`);
-                    // split: each further player's is stamped with the sim's pads.
-                    let pad =
-                        game::viewpoint::stamp_ads(pad, self.profile.settings.aim_down_sights);
+                    // `[ours]` Aim down sights is always on (`core::ads`); split: each
+                    // further player's is stamped with the sim's pads.
+                    let pad = game::viewpoint::stamp_ads(pad, true);
                     // Split: each player's own viewpoint is stamped with the sim's pads.
                     let pad = if split_on {
                         pad
@@ -1053,8 +1052,6 @@ impl winit::application::ApplicationHandler for App {
                                 self.profile.settings.fps_counter,
                             ),
                             network_meter: self.profile.settings.network_meter,
-                            minimal_hud: self.profile.settings.minimal_hud,
-                            spread_reticle: self.profile.settings.spread_reticle,
                             player_name: self.profile.name.clone(),
                             team_size_pct: walk.team_size_pct,
                             reinforcements_pct: walk.reinforcement_pct,
@@ -1076,8 +1073,6 @@ impl winit::application::ApplicationHandler for App {
                             rumble_strength: self.profile.settings.rumble_strength,
                             rumble_on_fire: self.profile.settings.rumble_on_fire,
                             career_awards_disabled: !self.profile.settings.career_awards,
-                            blaster_recoil: self.profile.settings.blaster_recoil,
-                            aim_down_sights: self.profile.settings.aim_down_sights,
                             rc_flight_controls: self.profile.settings.flight_controls
                                 == input::FlightControls::RcMode2,
                             invert_y: self.profile.settings.invert_y,
@@ -1364,8 +1359,6 @@ impl winit::application::ApplicationHandler for App {
                                     self.profile.settings.fps_counter,
                                 ),
                                 network_meter: self.profile.settings.network_meter,
-                                minimal_hud: self.profile.settings.minimal_hud,
-                                spread_reticle: self.profile.settings.spread_reticle,
                                 player_name: self.profile.name.clone(),
                                 class_choices: self.pause_menu.class_picker_model(walk),
                                 cursor: self.pause_menu.cursor,
@@ -1398,8 +1391,6 @@ impl winit::application::ApplicationHandler for App {
                                 rumble_strength: self.profile.settings.rumble_strength,
                                 rumble_on_fire: self.profile.settings.rumble_on_fire,
                                 career_awards_disabled: !self.profile.settings.career_awards,
-                                blaster_recoil: self.profile.settings.blaster_recoil,
-                                aim_down_sights: self.profile.settings.aim_down_sights,
                                 rc_flight_controls: self.profile.settings.flight_controls
                                     == input::FlightControls::RcMode2,
                                 invert_y: self.profile.settings.invert_y,
@@ -2282,13 +2273,12 @@ impl winit::application::ApplicationHandler for App {
                         let stereo_cam = stereo_view.as_ref().map(|v| (&v.camera, v.aspect));
                         hud_model_for_view(walk, &mut self.feed, hud_aspect, stereo_cam)
                     });
-                    // `[ours]` The Minimal HUD and Spread reticle options. The
+                    // `[ours]` The Minimal HUD and Spread reticle, always on. The
                     // pins are drawn over the one-screen HUD only (`ui::hud::draw_hud`):
                     // split cells and VR keep BF2's reticle.
                     if let Some(m) = hud.as_mut() {
-                        let s = &self.profile.settings;
-                        m.minimal = s.minimal_hud;
-                        if !s.spread_reticle || split_on || stereo_view.is_some() {
+                        m.minimal = true;
+                        if split_on || stereo_view.is_some() {
                             m.spread_pins = None;
                         }
                     }
@@ -2311,7 +2301,7 @@ impl winit::application::ApplicationHandler for App {
                             split_spawn_up.push(spawn_up);
                         }
                         for m in split_models.iter_mut().flatten() {
-                            m.minimal = self.profile.settings.minimal_hud;
+                            m.minimal = true;
                             m.spread_pins = None;
                         }
                     }

@@ -158,7 +158,6 @@ pub const SETTING_SCOPES: &[(&str, SettingScope)] = {
         ("assist_intensity", Player),
         ("aim_assist", Player),
         ("career_awards", Player),
-        ("aim_down_sights", Player),
         ("fov_scale", Player),
         ("mouse_sensitivity", Player),
         ("pad_look_sensitivity", Player),
@@ -186,13 +185,10 @@ pub const SETTING_SCOPES: &[(&str, SettingScope)] = {
         // Counters.
         ("fps_counter", Host),
         ("network_meter", Host),
-        ("minimal_hud", Host),
-        ("spread_reticle", Host),
         // Graphics and the window.
         ("graphics_tier", Host),
         ("colour_style", Host),
         ("auto_quality", Host),
-        ("blaster_recoil", Host),
         ("terrain_lod", Host),
         ("hard_shadows", Host),
         ("scene_softness", Host),

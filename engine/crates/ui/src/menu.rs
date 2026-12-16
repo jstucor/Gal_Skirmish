@@ -147,10 +147,6 @@ pub struct MenuModel {
     pub fps_counter: FpsCounter,
     /// Issue #168: the LAN net meter overlay (F7).
     pub network_meter: bool,
-    /// `[ours]` The Minimal HUD option (`ui::hud::HudModel::minimal`).
-    pub minimal_hud: bool,
-    /// `[ours]` The Spread reticle option (`ui::hud::SpreadPins`).
-    pub spread_reticle: bool,
     /// Issue #168: the name other players see (Game Options' Player name).
     pub player_name: String,
 
@@ -171,10 +167,6 @@ pub struct MenuModel {
     pub rumble_strength: f32,
     pub rumble_on_fire: bool,
     pub career_awards_disabled: bool,
-    /// `[ours]` The host's Blaster Recoil option (`core::recoil`).
-    pub blaster_recoil: bool,
-    /// `[ours]` The player's Aim Down Sights option (`core::ads`).
-    pub aim_down_sights: bool,
     pub mouse_sensitivity: f32,
     /// The right stick's look sensitivity ([`PAD_LOOK_SENSITIVITY_RANGE`]).
     pub pad_look_sensitivity: f32,
@@ -315,10 +307,6 @@ pub enum MenuAction {
     SetFpsCounter(FpsCounter),
     /// Issue #168: the net meter overlay on or off.
     SetNetworkMeter(bool),
-    /// `[ours]` The Minimal HUD option on or off.
-    SetMinimalHud(bool),
-    /// `[ours]` The four-pin Spread reticle on or off.
-    SetSpreadReticle(bool),
     /// Issue #168: the shell's Player name row opens its text box.
     EditPlayerName,
     EditBindings(SettingsPage, ControlContext),
@@ -345,8 +333,6 @@ pub enum MenuAction {
     SetRumble(f32),
     ToggleRumbleOnFire,
     SetCareerAwards(bool),
-    SetBlasterRecoil(bool),
-    SetAimDownSights(bool),
     SetMouseSensitivity(f32),
     SetPadLookSensitivity(f32),
     ToggleFlightControls,
@@ -500,10 +486,6 @@ pub enum Row {
     ResetGraphics,
     FpsCounter,
     NetworkMeter,
-    /// `[ours]` Minimal HUD: On / Off.
-    MinimalHud,
-    /// `[ours]` Spread Reticle: On / Off.
-    SpreadReticle,
     /// Issue #168: the LAN player name (edited in the shell only).
     PlayerName,
     Assist,
@@ -515,8 +497,6 @@ pub enum Row {
     Rumble,
     RumbleOnFire,
     CareerAwards,
-    BlasterRecoil,
-    AimDownSights,
     MouseSensitivity,
     PadLookSensitivity,
     FlightControls,
@@ -668,11 +648,7 @@ pub fn press(m: &MenuModel, row: Row) -> Option<MenuAction> {
         Row::FlightControls => MenuAction::ToggleFlightControls,
         Row::FpsCounter => MenuAction::SetFpsCounter(m.fps_counter.toggled()),
         Row::NetworkMeter => MenuAction::SetNetworkMeter(!m.network_meter),
-        Row::MinimalHud => MenuAction::SetMinimalHud(!m.minimal_hud),
-        Row::SpreadReticle => MenuAction::SetSpreadReticle(!m.spread_reticle),
         Row::AutoQuality => MenuAction::SetAutoQuality(!m.auto_quality),
-        Row::BlasterRecoil => MenuAction::SetBlasterRecoil(!m.blaster_recoil),
-        Row::AimDownSights => MenuAction::SetAimDownSights(!m.aim_down_sights),
         Row::HardShadows => MenuAction::ToggleHardShadows,
         Row::PlayerName if row_locked(m, row).is_none() => MenuAction::EditPlayerName,
         Row::ResetGraphics => MenuAction::ResetGraphics,
@@ -752,16 +728,6 @@ fn own_row_help(m: &MenuModel, row: Row) -> Option<String> {
         return Some(why.to_owned());
     }
     match row {
-        Row::MinimalHud => Some(
-            "Hides the kill feed, the points pop-up and the target's name and health. \
-             Health, ammo, reinforcements and the minimap stay."
-                .to_owned(),
-        ),
-        Row::SpreadReticle => Some(
-            "Four pins that open with your weapon's current spread, in place of the \
-             standard reticle, on foot in a one-screen game."
-                .to_owned(),
-        ),
         // Over, the round keeps its teams; the value is the next round's.
         Row::AiCap if m.in_shell.is_none() && m.outcome_line.is_some() => Some(format!(
             "{}\nChanges apply from the next round.",
@@ -806,18 +772,6 @@ fn own_row_help(m: &MenuModel, row: Row) -> Option<String> {
                 .to_owned(),
         ),
         Row::GraphicsQuality => Some(graphics_quality_help(m.graphics_quality)),
-        Row::BlasterRecoil => Some(
-            "Each blaster shot kicks your aim up and a little to the side, hardest at the \
-             start of a burst. Stop firing and your aim returns to where you aimed. Heavier \
-             weapons kick harder. In a LAN battle the host's setting applies."
-                .to_owned(),
-        ),
-        Row::AimDownSights => Some(
-            "In first person, hold Zoom to raise your weapon to your eye: the view narrows, \
-             your shots group tighter and recoil kicks less, but you move slower. Scoped \
-             weapons look through their scope. Off: Zoom steps the classic zoom."
-                .to_owned(),
-        ),
         Row::CareerAwards => Some(
             "Use earned weapons and stat bonuses. Medals and career stats still count when off."
                 .to_owned(),
@@ -881,7 +835,6 @@ pub fn row_scope(row: Row) -> Option<RowScope> {
     Some(match row {
         Row::Assist
         | Row::Viewpoint
-        | Row::AimDownSights
         | Row::Fov
         | Row::Rumble
         | Row::RumbleOnFire
@@ -905,13 +858,10 @@ pub fn row_scope(row: Row) -> Option<RowScope> {
         | Row::DialogueVolume
         | Row::GraphicsQuality
         | Row::AutoQuality
-        | Row::BlasterRecoil
         | Row::WindowMode
         | Row::ResetGraphics
         | Row::FpsCounter
         | Row::NetworkMeter
-        | Row::MinimalHud
-        | Row::SpreadReticle
         | Row::TerrainLod
         | Row::HardShadows
         | Row::SceneSoftness
@@ -955,7 +905,6 @@ pub fn action_scope(a: MenuAction) -> Option<RowScope> {
         | MenuAction::ToggleInvertY
         | MenuAction::CycleInputIcons(_)
         | MenuAction::ToggleViewpoint
-        | MenuAction::SetAimDownSights(_)
         | MenuAction::EditPlayerName
         | MenuAction::EditBindings(..) => Player,
         MenuAction::ToggleCheat(_)
@@ -964,8 +913,6 @@ pub fn action_scope(a: MenuAction) -> Option<RowScope> {
         | MenuAction::SetDialogueVolume(_)
         | MenuAction::SetFpsCounter(_)
         | MenuAction::SetNetworkMeter(_)
-        | MenuAction::SetMinimalHud(_)
-        | MenuAction::SetSpreadReticle(_)
         | MenuAction::SetSplitTwoPlayer(_)
         | MenuAction::MoveSplitScreen { .. }
         | MenuAction::SetSplitNameTags(_)
@@ -979,7 +926,6 @@ pub fn action_scope(a: MenuAction) -> Option<RowScope> {
         | MenuAction::ToggleHardShadows
         | MenuAction::ToggleSceneSoftness
         | MenuAction::SetAutoQuality(_)
-        | MenuAction::SetBlasterRecoil(_)
         | MenuAction::SetWindowMode(_) => Host,
         MenuAction::OpenClassPicker
         | MenuAction::CloseClassPicker
@@ -1033,11 +979,7 @@ pub(crate) fn is_value_row(row: Row) -> bool {
             | Row::DialogueVolume
             | Row::FpsCounter
             | Row::NetworkMeter
-            | Row::MinimalHud
-            | Row::SpreadReticle
             | Row::AutoQuality
-            | Row::BlasterRecoil
-            | Row::AimDownSights
             | Row::HardShadows
             | Row::WindowMode
             | Row::GraphicsQuality
@@ -1230,12 +1172,6 @@ fn navigate_steps(m: &MenuModel, input: MenuInput, step: StepSize) -> (usize, Ve
         Row::AutoQuality if single && adjust => {
             actions.push(MenuAction::SetAutoQuality(!m.auto_quality));
         }
-        Row::BlasterRecoil if single && adjust => {
-            actions.push(MenuAction::SetBlasterRecoil(!m.blaster_recoil));
-        }
-        Row::AimDownSights if single && adjust => {
-            actions.push(MenuAction::SetAimDownSights(!m.aim_down_sights));
-        }
         // Cross steps on too, as Button prompts.
         Row::WindowMode if single && (input.confirm || adjust) => {
             let dir = if input.left { -1 } else { 1 };
@@ -1246,12 +1182,6 @@ fn navigate_steps(m: &MenuModel, input: MenuInput, step: StepSize) -> (usize, Ve
         }
         Row::NetworkMeter if single && adjust => {
             actions.push(MenuAction::SetNetworkMeter(!m.network_meter));
-        }
-        Row::MinimalHud if single && adjust => {
-            actions.push(MenuAction::SetMinimalHud(!m.minimal_hud));
-        }
-        Row::SpreadReticle if single && adjust => {
-            actions.push(MenuAction::SetSpreadReticle(!m.spread_reticle));
         }
         Row::Rumble if single && adjust => {
             let i = rumble_level(m.rumble_strength);
@@ -1737,12 +1667,8 @@ pub(crate) fn row_text(m: &MenuModel, row: Row) -> (String, Option<String>) {
         Row::FpsCounter => ("FPS Counter".into(), Some(m.fps_counter.label().into())),
         Row::PlayerName => ("Player Name".into(), Some(m.player_name.clone())),
         Row::AutoQuality => ("Automatic Quality".into(), on_off(m.auto_quality)),
-        Row::BlasterRecoil => ("Blaster Recoil".into(), on_off(m.blaster_recoil)),
-        Row::AimDownSights => ("Aim Down Sights".into(), on_off(m.aim_down_sights)),
         Row::WindowMode => ("Display Mode".into(), Some(m.window_mode.label().into())),
         Row::NetworkMeter => ("Network Meter".into(), on_off(m.network_meter)),
-        Row::MinimalHud => ("Minimal HUD".into(), on_off(m.minimal_hud)),
-        Row::SpreadReticle => ("Spread Reticle".into(), on_off(m.spread_reticle)),
         Row::Cheats => (m.texts.cheats.clone(), None),
         Row::Restart => (m.texts.restart.clone(), None),
         Row::PageBack => ("Back".into(), None),

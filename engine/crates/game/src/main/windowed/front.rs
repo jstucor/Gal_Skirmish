@@ -1044,8 +1044,6 @@ impl App {
                 dialogue_volume: settings.dialogue_volume,
                 fps_counter: ui::menu::FpsCounter::from_index(settings.fps_counter),
                 network_meter: settings.network_meter,
-                minimal_hud: settings.minimal_hud,
-                spread_reticle: settings.spread_reticle,
                 player_name: self.profile.name.clone(),
                 team_size_pct: settings.team_size_pct,
                 reinforcements_pct: settings.reinforcement_pct,
@@ -1059,8 +1057,6 @@ impl App {
                 rumble_strength: settings.rumble_strength,
                 rumble_on_fire: settings.rumble_on_fire,
                 career_awards_disabled: !settings.career_awards,
-                blaster_recoil: settings.blaster_recoil,
-                aim_down_sights: settings.aim_down_sights,
                 mouse_sensitivity: settings.mouse_sensitivity,
                 pad_look_sensitivity: settings.pad_look_sensitivity,
                 rc_flight_controls: settings.flight_controls == input::FlightControls::RcMode2,
@@ -1155,8 +1151,6 @@ impl App {
                         rumble_strength: self.profile.settings.rumble_strength,
                         rumble_on_fire: self.profile.settings.rumble_on_fire,
                         career_awards_disabled: !self.profile.settings.career_awards,
-                        blaster_recoil: self.profile.settings.blaster_recoil,
-                        aim_down_sights: self.profile.settings.aim_down_sights,
                         rc_flight_controls: self.profile.settings.flight_controls
                             == input::FlightControls::RcMode2,
                         fov_scale: self.profile.settings.fov_scale,
@@ -1962,11 +1956,7 @@ impl App {
             MenuAction::SetDialogueVolume(v) => s.dialogue_volume = v.clamp(0.0, 1.0),
             MenuAction::SetFpsCounter(v) => s.fps_counter = v as u8,
             MenuAction::SetNetworkMeter(on) => s.network_meter = on,
-            MenuAction::SetMinimalHud(on) => s.minimal_hud = on,
-            MenuAction::SetSpreadReticle(on) => s.spread_reticle = on,
             MenuAction::SetAutoQuality(on) => s.auto_quality = on,
-            MenuAction::SetBlasterRecoil(on) => s.blaster_recoil = on,
-            MenuAction::SetAimDownSights(on) => s.aim_down_sights = on,
             MenuAction::SetWindowMode(mode) => {
                 self.set_window_mode(mode);
                 return;

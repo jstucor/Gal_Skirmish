@@ -24,7 +24,6 @@ pub(super) fn persist_player(
         MenuAction::SetAssist(_) => profile.settings.assist_intensity = walk.sim.assist_intensity,
         MenuAction::SetFov(_) => profile.settings.fov_scale = walk.fov_scale,
         MenuAction::SetCareerAwards(on) => profile.settings.career_awards = on,
-        MenuAction::SetAimDownSights(on) => profile.settings.aim_down_sights = on,
         MenuAction::SetRumble(v) => profile.settings.rumble_strength = v.clamp(0.0, 1.0),
         MenuAction::ToggleRumbleOnFire => {
             profile.settings.rumble_on_fire = !profile.settings.rumble_on_fire;
@@ -84,10 +83,7 @@ pub(super) fn persist_host(
         MenuAction::SetDialogueVolume(v) => profile.settings.dialogue_volume = v.clamp(0.0, 1.0),
         MenuAction::SetFpsCounter(v) => profile.settings.fps_counter = v as u8,
         MenuAction::SetNetworkMeter(on) => profile.settings.network_meter = on,
-        MenuAction::SetMinimalHud(on) => profile.settings.minimal_hud = on,
-        MenuAction::SetSpreadReticle(on) => profile.settings.spread_reticle = on,
         MenuAction::SetAutoQuality(on) => profile.settings.auto_quality = on,
-        MenuAction::SetBlasterRecoil(on) => profile.settings.blaster_recoil = on,
         MenuAction::ToggleTerrainLod => {
             profile.settings.terrain_lod = !profile.settings.terrain_lod
         }
@@ -181,8 +177,6 @@ pub(super) fn opener_model(
     model.rumble_strength = settings.rumble_strength;
     model.rumble_on_fire = settings.rumble_on_fire;
     model.career_awards_disabled = !settings.career_awards;
-    model.blaster_recoil = settings.blaster_recoil;
-    model.aim_down_sights = settings.aim_down_sights;
     model.rc_flight_controls = settings.flight_controls == input::FlightControls::RcMode2;
     model.invert_y = settings.invert_y;
     model.input_icons_label = settings.input_icons.label();
@@ -318,7 +312,7 @@ pub(super) fn apply_pause_action<Id: Copy + PartialEq>(
 ) -> bool {
     game::pause::apply_opener_action(walk, a, paused, menu, opener);
     cheats.follow(&walk.sim);
-    let (seats, mut inputs) = split.unzip();
+    let (seats, inputs) = split.unzip();
     match ui::menu::action_scope(a) {
         Some(ui::menu::RowScope::Player) => {
             if let Some(own) = opener_profile(profile, seat_profiles, seats, opener) {
@@ -352,12 +346,6 @@ pub(super) fn apply_pause_action<Id: Copy + PartialEq>(
             if let Err(e) = profile.save() {
                 eprintln!("profile autosave failed: {e:#}");
             }
-        }
-    }
-    // `[ours]` A split player's own Aim Down Sights option is stamped from their input.
-    if let (ui::menu::MenuAction::SetAimDownSights(on), Some(inputs)) = (a, inputs.as_mut()) {
-        if let Some(input) = inputs.get_mut(opener).filter(|_| opener > 0) {
-            input.ads = on;
         }
     }
     // Split: each player's viewpoint is stamped from their own input, so a menu change of it

@@ -154,13 +154,6 @@ pub struct Settings {
     /// Use earned weapons and stat bonuses in ground battles.
     #[serde(default = "yes")]
     pub career_awards: bool,
-    /// `[ours]` Host option: blaster recoil (`core::recoil`), off by default.
-    #[serde(default)]
-    pub blaster_recoil: bool,
-    /// `[ours]` Aim down sights in first person (`core::ads`), off by
-    /// default: the player's own, stamped on his pad as `buttons::ADS`.
-    #[serde(default)]
-    pub aim_down_sights: bool,
     /// FOV option: a multiplier on the PS2 chase camera's vertical FOV (1.0 =
     /// the PS2's framing; `game::walk::FOV_SCALE_RANGE`). Hor+ either way.
     #[serde(default = "one")]
@@ -179,14 +172,6 @@ pub struct Settings {
     /// Issue #168: the LAN net meter overlay (F7 toggles it too).
     #[serde(default)]
     pub network_meter: bool,
-    /// `[ours]` The Minimal HUD option (`ui::hud::HudModel::minimal`); off
-    /// keeps BF2's HUD.
-    #[serde(default)]
-    pub minimal_hud: bool,
-    /// `[ours]` The four-pin Spread reticle (`ui::hud::SpreadPins`); off
-    /// keeps BF2's reticle.
-    #[serde(default)]
-    pub spread_reticle: bool,
     /// Controller feedback strength. Zero turns it off.
     #[serde(default = "one", deserialize_with = "rumble_setting")]
     pub rumble_strength: f32,
@@ -344,8 +329,6 @@ impl Settings {
         self.viewpoint = defaults.viewpoint;
         self.fps_counter = defaults.fps_counter;
         self.network_meter = defaults.network_meter;
-        self.minimal_hud = defaults.minimal_hud;
-        self.spread_reticle = defaults.spread_reticle;
         self.auto_quality = defaults.auto_quality;
         self.colour_style = defaults.colour_style;
         self.set_graphics_tier(defaults.graphics_tier);
@@ -371,16 +354,12 @@ impl Default for Settings {
             aim_assist: true,
             team_handicap_on: true,
             career_awards: true,
-            blaster_recoil: false,
-            aim_down_sights: false,
             fov_scale: 1.0,
             music_volume: 1.0,
             effects_volume: 1.0,
             dialogue_volume: 1.0,
             fps_counter: 0,
             network_meter: false,
-            minimal_hud: false,
-            spread_reticle: false,
             rumble_strength: 1.0,
             rumble_on_fire: false,
             mouse_sensitivity: MOUSE_SENSITIVITY_DEFAULT,
