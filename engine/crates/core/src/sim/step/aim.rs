@@ -193,7 +193,7 @@ impl Sim {
                 step: 0,
                 value,
                 divisor: value,
-                scope: wc.zoom_first_person,
+                scope: crate::ads::AdsClass::scoped(wc),
             });
             return;
         }

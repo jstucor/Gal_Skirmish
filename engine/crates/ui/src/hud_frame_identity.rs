@@ -312,7 +312,7 @@ pub(crate) fn digest(size: [f32; 2]) -> u64 {
     frame(&reticle_hud(), &art);
     let mut hud = battle_hud();
     frame(&hud, &art);
-    hud.scope = Some(crate::hud_scope::ScopeView);
+    hud.scope = Some(crate::hud_scope::ScopeView::default());
     frame(&hud, &art);
     hud.scope = None;
     for page in spawn_pages() {

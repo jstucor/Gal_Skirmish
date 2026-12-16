@@ -26,6 +26,7 @@
 //! | `AdsTime` | seconds to raise the sights (presentation) |
 //! | `AdsSightOffset` | `x y z` metres: the eye's place in the first-person gun model (presentation) |
 //! | `AdsEyeDistance` | metres from the eye to that place (presentation) |
+//! | `AdsScopeTint` | `r g b` (0..255): a rocket launcher's scope tint, or `none` for its iron sights (presentation) |
 //!
 //! The defaults are OURS: replace: the maintainer's play-test of the
 //! `first-person-ads` branch.
@@ -36,6 +37,9 @@ use crate::weapon::{pf, PropSource, WeaponClass};
 /// A pad's held "aim down sights" option bit: the window stamps it from the
 /// player's profile every tick, like `FIRST_PERSON`.
 pub const ADS: u32 = 1 << 30;
+
+/// `[ours]` A rocket launcher's scope magnification (`AdsZoom` overrides).
+pub const ROCKET_SCOPE_ZOOM: f32 = 2.5;
 
 /// What kind of weapon, for the defaults.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +130,9 @@ pub struct AdsClass {
     pub time: Option<f32>,
     pub sight: Option<[f32; 3]>,
     pub eye: Option<f32>,
+    /// `AdsScopeTint` (r g b, 0..255): a launcher's scope tint; `none`
+    /// turns its scope off (`Some(None)`). Presentation only.
+    pub scope_tint: Option<Option<[f32; 3]>>,
 }
 
 impl AdsClass {
@@ -146,6 +153,52 @@ impl AdsClass {
                 Some([it.next()?, it.next()?, it.next()?])
             }),
             eye: pf(src, "AdsEyeDistance").map(|v| v.fmax(0.0)),
+            scope_tint: src.prop("AdsScopeTint").map(|s| {
+                let mut it = s
+                    .split_whitespace()
+                    .filter_map(|v| v.trim_matches('"').parse::<f32>().ok())
+                    .map(|v| v.clamp(0.0, 255.0));
+                Some([it.next()?, it.next()?, it.next()?])
+            }),
+        }
+    }
+
+    /// `[ours]` Does class `c` aim through a scope (aim down sights)? A
+    /// `ZoomFirstPerson` weapon's is BF2's; a rocket launcher's is ours,
+    /// tinted the colour of its sight screen ([`Self::scope_tint_of`]).
+    pub fn scoped(c: &WeaponClass) -> bool {
+        c.zoom_first_person || Self::rocket_scope(c)
+    }
+
+    /// `[ours]` A rocket launcher (a missile, not a mortar's shell) aims
+    /// through a scope unless `AdsScopeTint none`.
+    pub fn rocket_scope(c: &WeaponClass) -> bool {
+        let rocket = c.ordnance.missile.is_some()
+            || c.ordnance.kind == crate::weapon::OrdKind::Missile
+            || c.guided.is_some()
+            || c.lock_time > 0.0;
+        rocket
+            && Self::kind_of(c) == Some(AdsKind::Launcher)
+            && !matches!(c.ads.scope_tint, Some(None))
+    }
+
+    /// `[ours]` A rocket launcher's scope tint (r g b, 0..1): `AdsScopeTint`,
+    /// else its army's sight screen (Republic green, CIS red); `None` is
+    /// untinted (BF2's scope, the Empire's and the Rebels' launchers).
+    pub fn scope_tint_of(c: &WeaponClass) -> Option<[f32; 3]> {
+        if !Self::rocket_scope(c) {
+            return None;
+        }
+        if let Some(Some(t)) = c.ads.scope_tint {
+            return Some(t.map(|v| v / 255.0));
+        }
+        let name = c.name.to_ascii_lowercase();
+        if name.starts_with("rep_") {
+            Some([0.35, 1.0, 0.3])
+        } else if name.starts_with("cis_") {
+            Some([1.0, 0.25, 0.2])
+        } else {
+            None
         }
     }
 
@@ -196,6 +249,8 @@ impl AdsClass {
     pub fn zoom_of(c: &WeaponClass) -> f32 {
         c.ads.zoom.unwrap_or_else(|| match Self::kind_of(c) {
             Some(AdsKind::Sniper) => c.zoom_max.fmax(1.0),
+            // `[ours]` A scoped rocket launcher magnifies like a light scope.
+            Some(AdsKind::Launcher) if Self::rocket_scope(c) => ROCKET_SCOPE_ZOOM,
             Some(k) => k.defaults().0,
             None => 1.0,
         })
@@ -279,5 +334,32 @@ mod tests {
         assert_eq!(AdsClass::kind_of(&l), Some(AdsKind::Heavy));
         l.ordnance.kind = crate::weapon::OrdKind::Missile;
         assert_eq!(AdsClass::kind_of(&l), Some(AdsKind::Launcher));
+    }
+
+    #[test]
+    fn rocket_launchers_aim_through_a_tinted_scope() {
+        let mut l = WeaponClass::default();
+        l.ads.bank = AdsBank::Bazooka;
+        l.ordnance.kind = crate::weapon::OrdKind::Missile;
+        l.name = "rep_weap_inf_rocket_launcher".into();
+        assert!(AdsClass::scoped(&l));
+        assert_eq!(AdsClass::zoom_of(&l), ROCKET_SCOPE_ZOOM);
+        let green = AdsClass::scope_tint_of(&l).unwrap();
+        assert!(green[1] > green[0] && green[1] > green[2]);
+        l.name = "cis_weap_inf_rocket_launcher".into();
+        let red = AdsClass::scope_tint_of(&l).unwrap();
+        assert!(red[0] > red[1] && red[0] > red[2]);
+        l.name = "imp_weap_inf_rocket_launcher".into();
+        assert!(AdsClass::scoped(&l) && AdsClass::scope_tint_of(&l).is_none());
+        l.ads.scope_tint = Some(Some([0.0, 0.0, 255.0]));
+        assert_eq!(AdsClass::scope_tint_of(&l), Some([0.0, 0.0, 1.0]));
+        l.ads.scope_tint = Some(None);
+        assert!(!AdsClass::scoped(&l));
+        // A mortar (a shell, BF2's medal type 2) keeps its iron sights.
+        let mut m = WeaponClass::default();
+        m.ads.bank = AdsBank::Bazooka;
+        m.medals_type = Some(2);
+        assert_eq!(AdsClass::kind_of(&m), Some(AdsKind::Launcher));
+        assert!(!AdsClass::scoped(&m));
     }
 }

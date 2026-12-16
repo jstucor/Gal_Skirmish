@@ -39,7 +39,7 @@ fn huds() -> Vec<Hud> {
     banner.banner_fade = 0.5;
     out.push(banner);
     let mut scope = battle_hud();
-    scope.scope = Some(crate::hud_scope::ScopeView);
+    scope.scope = Some(crate::hud_scope::ScopeView::default());
     out.push(scope);
     out
 }

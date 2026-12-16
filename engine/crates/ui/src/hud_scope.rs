@@ -40,8 +40,16 @@ use glam::Mat4;
 pub const SHEET: &str = "weapon_scope";
 
 /// The scope overlay is up this frame; it draws [`SHEET`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ScopeView;
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ScopeView {
+    /// `[ours]` A rocket launcher's scope (aim down sights): the colour of
+    /// its sight screen (r g b, 0..1), over the view and on the picture.
+    /// `None`: BF2's own scope.
+    pub tint: Option<[f32; 3]>,
+}
+
+/// `[ours]` How strongly a tinted scope colours the view through it.
+pub const TINT_VIEW_ALPHA: f32 = 0.22;
 
 /// The quarter-screen quads in window pixels for a `size` window: (rect
 /// x0, y0, x1, y1; uv u0, v0, u1, v1). The 4:3 box first (four quads),
@@ -100,7 +108,7 @@ pub fn bars_in(f: &Frame) -> Vec<[f32; 4]> {
 }
 
 impl Ctx<'_> {
-    pub(crate) fn scope(&mut self, _: &ScopeView, f: &Frame) {
+    pub(crate) fn scope(&mut self, view: &ScopeView, f: &Frame) {
         let s = Screen {
             origin: [0.0, 0.0],
             scale: [1.0, 1.0],
@@ -108,6 +116,14 @@ impl Ctx<'_> {
         for rect in bars_in(f) {
             self.fill(usize::MAX, &s, rect, [0.0, 0.0, 0.0, 1.0]);
         }
+        // `[ours]` A tinted scope washes the view through it in its colour
+        // first; the picture over it keeps the surround dark.
+        if let Some([r, g, b]) = view.tint {
+            for (rect, _) in quads_in(f) {
+                self.fill(usize::MAX, &s, rect, [r, g, b, TINT_VIEW_ALPHA]);
+            }
+        }
+        let rgb = view.tint.map_or([255.0; 3], |t| t.map(|v| v * 255.0));
         for (rect, uv) in quads_in(f) {
             self.quad(
                 usize::MAX,
@@ -116,7 +132,7 @@ impl Ctx<'_> {
                 &Quad {
                     rect,
                     uv,
-                    color: color([255.0; 3], 1.0),
+                    color: color(rgb, 1.0),
                     texture: SHEET,
                     additive: false,
                     shadow: false,

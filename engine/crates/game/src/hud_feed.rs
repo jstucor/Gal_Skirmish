@@ -28,7 +28,13 @@ pub fn scope_view(walk: &crate::walk::WalkSim) -> Option<ui::hud_scope::ScopeVie
     if me.ads && !walk.ads_scope_up() {
         return None;
     }
-    Some(ui::hud_scope::ScopeView)
+    let tint = walk
+        .sim
+        .weapon_classes
+        .get(me.active_weapon().0)
+        .filter(|_| me.ads)
+        .and_then(core::ads::AdsClass::scope_tint_of);
+    Some(ui::hud_scope::ScopeView { tint })
 }
 
 /// The HUD's two weapon rows for the local player: on foot, the weapon in

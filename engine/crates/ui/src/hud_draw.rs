@@ -2502,7 +2502,7 @@ mod name_tag_tests {
         let art = art();
         let mut hud = feed_hud();
         hud.name_tags = vec![tag("Han", [320.0, 180.0])];
-        hud.scope = Some(crate::hud_scope::ScopeView);
+        hud.scope = Some(crate::hud_scope::ScopeView::default());
         let out = draw_in(&hud, &art, &Frame::window([640.0, 360.0]));
         assert!(tag_boxes(&out).is_empty());
     }
