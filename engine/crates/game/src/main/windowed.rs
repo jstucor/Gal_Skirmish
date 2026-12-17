@@ -524,6 +524,8 @@ struct Held {
 }
 
 /// The round's CPU side on the loading worker (LAN §10.5).
+#[path = "windowed/battle_loadout.rs"]
+mod battle_loadout;
 #[path = "windowed/round_prep.rs"]
 mod round_prep;
 
@@ -693,17 +695,10 @@ struct App {
     /// order), the row in play and the session options it launched with.
     playlist: std::collections::VecDeque<ui::shell::Launch>,
     current: Option<ui::shell::Launch>,
-    /// `[ours]` The local players' loadouts the loadout screen sent with
-    /// this playlist (`front::loadout`): each Conquest row's battle builds
+    /// `[ours]` The local players' loadouts the loadout screen chose for
+    /// this playlist (`front::loadout`, saved profiles): each Conquest row's battle builds
     /// them into classes. Empty for every other launch.
     loadouts: Vec<game::roster::loadout_catalog::SeatLoadouts>,
-    /// The loadout screen's Deploy: the playlist to start with them, taken
-    /// once the shell frame has put its state back.
-    pending_loadout_launch: Option<(
-        Vec<ui::shell::Launch>,
-        ui::shell::SessionOptions,
-        Vec<game::roster::loadout_catalog::SeatLoadouts>,
-    )>,
     /// Active mission index in `ui::campaign::RISE_OF_THE_EMPIRE`.
     active_campaign: Option<usize>,
     /// Active Galactic Conquest session (persists across GC battles).
@@ -862,6 +857,12 @@ struct App {
     /// The buttons held through a resume, kept from play until released
     /// (`game::pause::resume_pad`).
     resume_gate: core::sim::HeldEat,
+    /// `[ours]` The in-battle loadout editor (`battle_loadout`), the
+    /// accept/back press it holds into the sim's pad until the class
+    /// screen goes, and whether the last frame was on that screen.
+    battle_loadout: Option<battle_loadout::Editor>,
+    loadout_press: u32,
+    loadout_class_seen: bool,
     view_toggle: game::viewpoint::ViewToggle,
     /// Debug splitscreen (`--local-players`, issue #194): the per-player input and seats while
     /// several people share this walk; `None` otherwise, and then none of its code runs.
@@ -1145,7 +1146,6 @@ impl App {
             screen: Screen::Shell,
             playlist: std::collections::VecDeque::new(),
             loadouts: Vec::new(),
-            pending_loadout_launch: None,
             current: None,
             active_campaign: None,
             active_gc: None,
@@ -1233,6 +1233,9 @@ impl App {
             front: None,
             sprint_latch: input::SprintLatch::default(),
             resume_gate: core::sim::HeldEat::default(),
+            battle_loadout: None,
+            loadout_press: 0,
+            loadout_class_seen: false,
             view_toggle: game::viewpoint::ViewToggle::default(),
             split: None,
             split_feeds: Vec::new(),

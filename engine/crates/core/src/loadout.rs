@@ -56,7 +56,9 @@ pub const PASSIVES: usize = 3;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WeaponMods {
     /// The optic's magnification: sets `zoom_max` (and `zoom_min` to the
-    /// same, a single step) and the turn divisors with them.
+    /// same, a single step) and the turn divisors with them, and the aim
+    /// down sights magnification (`ads.zoom`), which first-person aiming
+    /// reads instead of `zoom_max` on any weapon but a sniper rifle.
     pub zoom: Option<f32>,
     /// Every `posture_spread` entry (hip and aimed accuracy).
     pub spread: f32,
@@ -104,6 +106,10 @@ impl WeaponMods {
             w.zoom_max = z;
             w.zoom_min = z;
             w.zoom_turn_div = [z, z];
+            // First-person aiming reads the sights' own magnification
+            // (`AdsClass::zoom_of`), not `zoom_max`: without this an optic
+            // changed only the third-person zoom (playtest 2026-12-16).
+            w.ads.zoom = Some(z);
         }
         for row in &mut w.posture_spread {
             for s in row {
@@ -764,6 +770,8 @@ mod tests {
         let p = &reg[c.weapon_class];
         assert_eq!(p.name, "carbine+holo3x+hider+grip+stock+cell");
         assert_eq!(p.zoom_max, 3.0);
+        // Aiming down sights in first person magnifies by the optic too.
+        assert_eq!(crate::ads::AdsClass::zoom_of(p), 3.0);
         assert_eq!(p.rounds_per_clip, 50);
         assert!((p.reload_time - 2.2).abs() < 1e-6);
         assert!((p.spread_per_shot - 0.008).abs() < 1e-6);

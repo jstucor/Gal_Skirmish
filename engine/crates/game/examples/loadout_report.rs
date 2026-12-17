@@ -16,7 +16,7 @@
 
 use anyhow::{bail, Context, Result};
 use game::roster::loadout_catalog::{
-    install, weapon_label, NamedArmed, NamedLoadout, SeatLoadouts, SideCatalog,
+    install_kits, weapon_label, NamedArmed, NamedLoadout, SeatLoadouts, SideCatalog,
 };
 use game::roster::FactionRoster;
 use std::path::Path;
@@ -56,6 +56,15 @@ fn main() -> Result<()> {
         None,
     )
     .with_context(|| format!("no Conquest mission for {map} {armies:?}"))?;
+    // The mission's team order decides which side is team 0 (the class mix
+    // each roster is built from is the mission team's), so the rosters take
+    // the mission's factions in its order, whatever order they were typed.
+    let armies = match pick.mission.teams.as_slice() {
+        [a, b] if [&a.faction, &b.faction].iter().all(|f| armies.contains(f)) => {
+            [a.faction.clone(), b.faction.clone()]
+        }
+        _ => armies,
+    };
     let (rosters, warnings) = FactionRoster::pair(
         Path::new("assets_baked/classes"),
         game_key,
@@ -142,7 +151,8 @@ fn main() -> Result<()> {
             slot: 0,
             armies: vec![(r.faction.clone(), kit.clone())],
         }];
-        let added = install(&mut sim, r, &names, team as u8, &seats, &mut visuals);
+        let mut kits = install_kits(&mut sim, r, &names, team as u8, &seats, &mut visuals);
+        let added: Vec<(u8, usize)> = kits.iter().map(|k| (k.slot, k.class)).collect();
         println!("  kit: {kit:?}");
         check(added.len() == 1, format!("one class installed ({added:?})"));
         let Some(&(_, ci)) = added.first() else {
@@ -162,6 +172,8 @@ fn main() -> Result<()> {
             w.name, visuals[ci].weapon_hud.key, visuals[ci].weapon_geometry
         );
         check(w.zoom_max == 3.0, format!("zoom 3x (got {})", w.zoom_max));
+        let ads = core::ads::AdsClass::zoom_of(w);
+        check(ads == 3.0, format!("aimed zoom 3x in first person (got {ads})"));
         check(
             stock_w.rounds_per_clip == 0 || w.rounds_per_clip == stock_w.rounds_per_clip + 20,
             format!("clip {} -> {}", stock_w.rounds_per_clip, w.rounds_per_clip),
@@ -208,6 +220,89 @@ fn main() -> Result<()> {
             "bots never draw it".into(),
         );
         println!("  label {:?}, {}", visuals[ci].label, weapon_label(&w.name));
+
+        // Mid-round rebuild (the in-battle loadout screen): another primary
+        // with a bigger magazine replaces the kit's class.
+        let Some(mut kit) = kits.pop() else {
+            continue;
+        };
+        let other = kit
+            .cat
+            .catalog
+            .weapons
+            .iter()
+            .position(|d| d.role == core::loadout::WeaponRole::Primary && d.name != primary);
+        let Some(other) = other else {
+            println!("  (one primary only: no rebuild check)");
+            continue;
+        };
+        let other_name = kit.cat.catalog.weapons[other].name.clone();
+        let other_stock = sim
+            .weapon_classes
+            .iter()
+            .find(|s| s.name == other_name)
+            .cloned()
+            .unwrap_or_default();
+        let mag = kit
+            .cat
+            .catalog
+            .attachments
+            .iter()
+            .position(|a| a.slot == core::loadout::AttachSlot::Magazine);
+        let clipped = other_stock.rounds_per_clip > 0 && mag.is_some();
+        let mut edited = kit.loadout.clone();
+        edited.name = "Rebuilt Kit".into();
+        edited.primary = core::loadout::Armed {
+            weapon: other as u16,
+            attachments: mag.filter(|_| clipped).map(|m| m as u16).into_iter().collect(),
+        };
+        let (old, classes, weapons) = (kit.class, sim.classes[team].len(), sim.weapon_classes.len());
+        let rebuilt = kit.rebuild(&mut sim, edited.clone());
+        let Some((ni, visual)) = rebuilt else {
+            check(false, "rebuild returned a new class".into());
+            continue;
+        };
+        visuals.resize(ni, kit.base_visual.clone());
+        visuals.push(visual);
+        check(
+            ni == classes && sim.classes[team].len() == classes + 1,
+            format!("rebuild added class {ni} (table {classes} -> {})", sim.classes[team].len()),
+        );
+        check(
+            sim.weapon_classes.len() > weapons,
+            format!("rebuild added a weapon clone ({weapons} -> {})", sim.weapon_classes.len()),
+        );
+        check(
+            sim.spawn_class_indices(0, team as u8) == vec![ni] && kit.class == ni,
+            format!("old class {old} retired; slot 0 sees only {:?}", sim.spawn_class_indices(0, team as u8)),
+        );
+        check(
+            sim.spawn_class_indices(1, team as u8) == (0..stock).collect::<Vec<_>>(),
+            "slot 1 still sees the stock classes".into(),
+        );
+        let nw = &sim.weapon_classes[sim.classes[team][ni].weapon_class];
+        check(
+            nw.name.starts_with(&other_name) && nw.name != primary,
+            format!("new primary {} (picked {other_name})", nw.name),
+        );
+        if clipped {
+            check(
+                nw.rounds_per_clip == other_stock.rounds_per_clip + 20,
+                format!("clip {} -> {}", other_stock.rounds_per_clip, nw.rounds_per_clip),
+            );
+        }
+        check(
+            sim.ai_class_weights(team as u8)[ni] == 0.0 && sim.ai_class_weights(team as u8)[old] == 0.0,
+            "bots draw neither the new class nor the retired one".into(),
+        );
+        check(
+            visuals.len() == sim.classes[team].len(),
+            "one visual per class after the rebuild".into(),
+        );
+        check(
+            kit.rebuild(&mut sim, edited).is_none(),
+            "the same loadout again changes nothing".into(),
+        );
     }
     println!();
     if failed > 0 {

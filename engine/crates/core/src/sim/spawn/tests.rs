@@ -1567,3 +1567,26 @@ fn a_loadout_class_is_its_owners_alone_and_never_a_bots() {
     // The other team's table is untouched.
     assert_eq!(s.class_owner(1, 0), None);
 }
+
+/// `[ours]` An edited loadout (playtest 2026-12-16: the loadout is built
+/// at the spawn screens) replaces its owner's class: the owner's line-up
+/// holds only the new one, nobody can pick the retired one, and bots still
+/// never draw either.
+#[test]
+fn a_retired_loadout_class_leaves_play_and_its_replacement_takes_over() {
+    let mut s = class_sim(vec![class(0, None); 6]);
+    s.ai_alive_cap = 16;
+    let old = s.add_owned_class(0, class_w(0, None, 0), 1);
+    let new = s.add_owned_class(0, class_w(0, None, 0), 1);
+    s.retire_owned_class(0, old);
+    assert_eq!(s.spawn_class_indices(1, 0), vec![new]);
+    assert_eq!(s.spawn_class_choice(1, 0), Some(new));
+    assert!(!s.spawn_class_available(1, 0, old));
+    assert!(!s.spawn_class_available(0, 0, old));
+    assert_eq!(s.spawn_class_indices(0, 0), (0..6).collect::<Vec<_>>());
+    let w = s.ai_class_weights(0);
+    assert_eq!((w[old], w[new]), (0.0, 0.0));
+    // Retiring a stock class does nothing.
+    s.retire_owned_class(0, 0);
+    assert_eq!(s.class_owner(0, 0), None);
+}

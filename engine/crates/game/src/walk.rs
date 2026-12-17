@@ -125,6 +125,13 @@ impl ClassAssetRequest {
 
 pub struct WalkSim {
     pub class_picker: Option<crate::class_picker::ClassPicker>,
+    /// `[ours]` Each local player's loadout class per team, editable at the
+    /// spawn screens (`crate::roster::loadout_catalog::LoadoutKit`); empty
+    /// in a round without loadouts.
+    pub loadout_kits: Vec<crate::roster::loadout_catalog::LoadoutKit>,
+    /// `[ours]` Classes added mid-round (an edited loadout) whose models the
+    /// window still has to load.
+    pub pending_class_assets: Vec<ClassAssetRequest>,
     pub sim: Sim,
     pub conquest_defaults: Option<crate::conquest_defaults::Defaults>,
     pub team_size_pct: u32,
@@ -450,6 +457,8 @@ impl WalkSim {
             round_carry: Default::default(),
             respawn_requested: false,
             class_picker: None,
+            loadout_kits: Vec::new(),
+            pending_class_assets: Vec::new(),
             camera_blockers: CameraBlockers::default(),
             vehicle_geometry: Vec::new(),
             vehicle_seats: Vec::new(),
@@ -1001,6 +1010,8 @@ impl WalkSim {
     pub fn checkpoint(&self) -> WalkSim {
         WalkSim {
             class_picker: None,
+            loadout_kits: self.loadout_kits.clone(),
+            pending_class_assets: Vec::new(),
             sim: self.sim.clone(),
             conquest_defaults: self.conquest_defaults,
             team_size_pct: self.team_size_pct,
@@ -1094,6 +1105,8 @@ impl WalkSim {
     pub fn adopt_round(&mut self, replayed: WalkSim) {
         let WalkSim {
             class_picker: _,
+            loadout_kits: _,
+            pending_class_assets: _,
             sim,
             conquest_defaults,
             team_size_pct,

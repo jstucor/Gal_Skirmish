@@ -157,6 +157,7 @@ fn team_templates(
     scene: &game::assets::Scene,
     b: &BattleSetup,
     sim: &mut core::sim::Sim,
+    kits: &mut Vec<game::roster::loadout_catalog::LoadoutKit>,
 ) -> Result<[game::walk::TeamTemplate; 2]> {
     let hunt = b.mission.as_ref().filter(|m| m.is_hunt());
     let defaults = game::roster::default_factions(&scene.manifest.source_game);
@@ -238,14 +239,14 @@ fn team_templates(
                 // `[ours]` The local players' loadouts for this army, each a
                 // class only its player takes (`docs/loadout-sync.md` §4).
                 if !b.loadouts.is_empty() {
-                    game::roster::loadout_catalog::install(
+                    kits.extend(game::roster::loadout_catalog::install_kits(
                         sim,
                         &r,
                         &names,
                         team as u8,
                         &b.loadouts,
                         &mut visuals,
-                    );
+                    ));
                 }
                 let idx = team;
                 team += 1;
@@ -593,7 +594,8 @@ pub(super) fn make_walk_with_counts(
         sim.battle.unlimited_reinforcements = true;
         sim.deathmatch = Some(core::sim::deathmatch::Deathmatch::xl(d.combatants));
     }
-    let teams = team_templates(scene, b, &mut sim)?;
+    let mut kits = Vec::new();
+    let teams = team_templates(scene, b, &mut sim, &mut kits)?;
     let seat = usize::from(b.player_team.min(1));
     let mut walk = WalkSim::with_teams_seat(
         sim,
@@ -608,6 +610,7 @@ pub(super) fn make_walk_with_counts(
     walk.team_size_pct = b.team_size_pct.unwrap_or(100);
     walk.reinforcement_pct = b.ticket_pct;
     walk.class_picker = Some(game::class_picker::ClassPicker::new(&b.classes_dir, scene));
+    walk.loadout_kits = kits;
     // Model collision: the scene has already had its mode layer applied (see
     // `Scene::collision_world` — building it earlier misses every BF2 conquest
     // instance).

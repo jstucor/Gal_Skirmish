@@ -35,7 +35,7 @@ pub(super) mod galaxy;
 #[path = "front/gc_voice_player.rs"]
 pub(super) mod gc_voice_player;
 #[path = "front/loadout.rs"]
-mod loadout;
+pub(in crate::windowed) mod loadout;
 #[path = "front/players.rs"]
 mod players;
 #[path = "front/profiles.rs"]
@@ -129,9 +129,6 @@ pub(super) struct FrontShell {
     party_key_repeat: ui::shell_feel::HoldRepeat,
     /// The keyboard's Tab held toward emptying a lost seat (`PartyPress::remove`).
     party_key_remove: game::local_seats::RemoveHold,
-    /// `[ours]` The loadout screen between an Instant Action launch and
-    /// its loading (`loadout`).
-    loadout: Option<loadout::Session>,
 }
 
 impl FrontShell {
@@ -221,7 +218,6 @@ impl FrontShell {
             party_held: Vec::new(),
             party_key_repeat: Default::default(),
             party_key_remove: Default::default(),
-            loadout: None,
         }
     }
 
@@ -828,17 +824,6 @@ impl App {
             .take()
             .unwrap_or_else(|| FrontShell::new(&self.assets_dir));
         let (party_pads, party_presses) = self.poll_party_pads(&mut front, dt);
-        if front.loadout.is_some() {
-            self.step_shell_music(&mut front, dt);
-            self.step_loadout(&mut front, edges, dt);
-            front.play_cues(self.audio.as_mut(), dt);
-            self.front = Some(front);
-            if let Some((rows, options, seats)) = self.pending_loadout_launch.take() {
-                self.loadouts = seats;
-                self.start_playlist(rows, options);
-            }
-            return;
-        }
         if front.menus.page == ui::shell_ps2::Page::Credits {
             // The UI page owns navigation (any skip leaves for Singleplayer
             // with its own Exit cue); `Crawl` stays the game-side renderer it
@@ -1696,9 +1681,8 @@ impl App {
         }
         if let Some((rows, options)) = launch {
             self.split_party = split_launch;
-            if !self.open_loadouts(&rows, options) {
-                self.start_playlist(rows, options);
-            }
+            self.set_loadouts(&rows, &options);
+            self.start_playlist(rows, options);
         }
         if let Some(index) = launch_campaign {
             self.start_campaign(index);

@@ -654,6 +654,10 @@ impl winit::application::ApplicationHandler for App {
                 if let Some(sounds) = self.sounds.as_mut() {
                     sounds.advance_menu_clock(elapsed);
                 }
+                // `[ours]` The in-battle loadout editor takes the menu edges while open.
+                if self.walk.is_some() {
+                    edges = self.step_battle_loadout(edges, dt, split_on);
+                }
                 // Split: Start from an unseated pad opens nothing; the opener owns the menu.
                 let opener = split_on.then(|| self.pause_opener(self.key_menu_edges & 64 != 0));
                 let start = edges & 64 != 0 && (self.paused || !matches!(opener, Some(None)));
@@ -971,6 +975,9 @@ impl winit::application::ApplicationHandler for App {
                     }
                     // `[ours]` Aim down sights is always on (`core::ads`); split: each
                     // further player's is stamped with the sim's pads.
+                    // `[ours]` Neutral while the loadout editor is up; its Deploy / Back
+                    // press rides in until the class screen is left.
+                    let pad = self.battle_loadout_pad(pad);
                     let pad = game::viewpoint::stamp_ads(pad, true);
                     // Split: each player's own viewpoint is stamped with the sim's pads.
                     let pad = if split_on {
@@ -2017,6 +2024,21 @@ impl winit::application::ApplicationHandler for App {
                             .as_ref()
                             .and_then(|ext| ext.stereo_view(&super::xr::sim_view(walk)));
                     }
+                    // `[ours]` A deployed loadout's class: names and soldier models.
+                    for request in std::mem::take(&mut walk.pending_class_assets) {
+                        self.feed.extend_class_names(walk);
+                        if let Some(bb) = self.blackbox.as_mut() {
+                            bb.extend_class_names(walk);
+                        }
+                        if let Some(log) = self.matchlog.as_mut() {
+                            log.extend_class_names(walk);
+                        }
+                        if let (Some(r), Some(vis)) =
+                            (self.renderer.as_mut(), self.soldier_vis.as_mut())
+                        {
+                            vis.append_test_class(r, &self.assets_dir, walk, &request);
+                        }
+                    }
                     let pending = walk
                         .class_picker
                         .as_mut()
@@ -2389,9 +2411,16 @@ impl winit::application::ApplicationHandler for App {
                     Some(cells) => self.split_waiting(cells, &view_away),
                     None => Vec::new(),
                 };
-                if let (false, Some(r), Some(gpu)) =
-                    (credits_handoff, &mut self.renderer, &mut self.gpu)
-                {
+                // `[ours]` The loadout editor is drawn alone, in place of the battle.
+                let editor_open = self.loadout_editor_open();
+                if editor_open {
+                    self.draw_loadout_editor(dt);
+                }
+                if let (false, Some(r), Some(gpu)) = (
+                    credits_handoff || editor_open,
+                    &mut self.renderer,
+                    &mut self.gpu,
+                ) {
                     // The graphics tier's look (issue #198), with the
                     // governor's steps below it.
                     let look =

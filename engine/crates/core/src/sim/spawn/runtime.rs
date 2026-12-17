@@ -17,6 +17,11 @@ use crate::unit::{Controller, OpeningEntry, SpawnPost, Unit, UnitHandle, UnitSpe
 use crate::vehicle::VehicleHandle;
 use glam::{Vec2, Vec3};
 
+/// `[ours]` The owner a retired loadout class keeps
+/// ([`Sim::retire_owned_class`]): no player slot has it, so nobody picks the
+/// class, and it still counts as owned, so no bot draws it.
+pub const RETIRED_CLASS_OWNER: u8 = u8::MAX;
+
 type RespawnNode = ((Vec3, f32), Option<VehicleHandle>);
 
 impl Sim {
@@ -1727,8 +1732,10 @@ impl Sim {
 
     /// `[ours]` Append `class` to `team`'s table as player slot `owner`'s
     /// own (a custom loadout): only that slot sees and takes it, and while
-    /// it has one, that slot takes no other class but the hero. Setup only,
-    /// before tick 0. Returns the class's index.
+    /// it has one, that slot takes no other class but the hero. At setup,
+    /// before tick 0, or mid-round in a local battle when the player edits
+    /// the loadout at the spawn screens (never in a lockstep round: no peer
+    /// sees the edit). Returns the class's index.
     pub fn add_owned_class(&mut self, team: u8, class: crate::unit::UnitClass, owner: u8) -> usize {
         let t = usize::from(team.min(1));
         let n = self.classes[t].len();
@@ -1736,6 +1743,20 @@ impl Sim {
         self.classes[t].push(class);
         self.class_owner[t].push(Some(owner));
         n
+    }
+
+    /// `[ours]` Take a loadout class out of play once its owner's edited
+    /// loadout replaced it ([`Sim::add_owned_class`]): nobody can pick it
+    /// and bots never draw it, and units already wearing it keep it until
+    /// they respawn. The index stays, so every per-class table keeps its
+    /// order.
+    pub fn retire_owned_class(&mut self, team: u8, class: usize) {
+        let t = usize::from(team.min(1));
+        if let Some(o) = self.class_owner[t].get_mut(class) {
+            if o.is_some() {
+                *o = Some(RETIRED_CLASS_OWNER);
+            }
+        }
     }
 
     /// `[ours]` The share of explosion damage `team`'s `class` takes

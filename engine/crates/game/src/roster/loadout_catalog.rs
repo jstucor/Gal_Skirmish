@@ -585,6 +585,99 @@ pub fn install(
     seats: &[SeatLoadouts],
     visuals: &mut Vec<crate::walk::ClassVisual>,
 ) -> Vec<(u8, usize)> {
+    install_kits(sim, roster, names, team, seats, visuals)
+        .into_iter()
+        .map(|k| (k.slot, k.class))
+        .collect()
+}
+
+/// One local player's loadout class on one team, and what it takes to build
+/// it again: the in-battle loadout screen edits it at the spawn screens
+/// (playtest 2026-12-16: pick the side, then the loadout) and
+/// [`LoadoutKit::rebuild`] swaps the class.
+#[derive(Clone, Debug)]
+pub struct LoadoutKit {
+    pub team: u8,
+    /// The player's sim slot.
+    pub slot: u8,
+    /// The class the player takes now.
+    pub class: usize,
+    /// The loadout that class was built from.
+    pub loadout: Loadout,
+    /// The side's catalog, bound to the round's weapon classes.
+    pub cat: SideCatalog,
+    /// The side's fill class and its visual: what a loadout is worn by.
+    pub base: core::unit::UnitClass,
+    pub base_visual: crate::walk::ClassVisual,
+}
+
+impl LoadoutKit {
+    /// Build `loadout` into a new class for the kit's player and retire the
+    /// old one (`Sim::retire_owned_class`): the player's next spawn wears
+    /// it. A loadout equal to the worn one changes nothing. Returns the new
+    /// class's index and visual (index-aligned with `sim.classes[team]`),
+    /// for the caller to add to the team's visuals and load its models.
+    /// Never in a lockstep round.
+    pub fn rebuild(
+        &mut self,
+        sim: &mut core::sim::Sim,
+        loadout: Loadout,
+    ) -> Option<(usize, crate::walk::ClassVisual)> {
+        if loadout == self.loadout {
+            return None;
+        }
+        let stock: Vec<WeaponClass> = sim.weapon_classes.to_vec();
+        // The round's COD feel ran over every weapon class at setup
+        // (`Sim::cod_feel`); a clone made now gets it the same way.
+        let cod = sim.cod_assist;
+        let built = core::loadout::build(&self.base, &loadout, &self.cat.catalog, &stock, |mut w| {
+            if cod {
+                w.cod_bolts();
+            }
+            sim.add_weapon_class(w)
+        });
+        let mut class = match built {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("loadout: slot {}'s {} did not build ({e:?})", self.slot, loadout.name);
+                return None;
+            }
+        };
+        class.min = 0;
+        class.max = None;
+        class.unlock_points = 0;
+        let visual = loadout_visual(
+            &self.base_visual,
+            &class,
+            &self.cat,
+            &sim.weapon_classes,
+            &loadout.name,
+        );
+        let index = sim.add_owned_class(self.team, class, self.slot);
+        let blast = core::loadout::blast_scale(&self.cat.catalog, &loadout);
+        if blast != 1.0 {
+            sim.set_class_blast(self.team, index, blast);
+        }
+        sim.retire_owned_class(self.team, self.class);
+        println!(
+            "loadout: team {} slot {}: {} rebuilt as class {index} (was {})",
+            self.cat.faction, self.slot, loadout.name, self.class
+        );
+        self.class = index;
+        self.loadout = loadout;
+        Some((index, visual))
+    }
+}
+
+/// [`install`], keeping what each class was built from ([`LoadoutKit`]).
+pub fn install_kits(
+    sim: &mut core::sim::Sim,
+    roster: &FactionRoster,
+    names: &[(String, usize)],
+    team: u8,
+    seats: &[SeatLoadouts],
+    visuals: &mut Vec<crate::walk::ClassVisual>,
+) -> Vec<LoadoutKit> {
     let t = usize::from(team.min(1));
     let mut added = Vec::new();
     let wanted: Vec<(u8, &NamedLoadout)> = seats
@@ -636,7 +729,15 @@ pub fn install(
             "loadout: team {} slot {slot}: {} as class {index}",
             roster.faction, loadout.name
         );
-        added.push((slot, index));
+        added.push(LoadoutKit {
+            team,
+            slot,
+            class: index,
+            loadout,
+            cat: cat.clone(),
+            base: base.clone(),
+            base_visual: base_visual.clone(),
+        });
     }
     added
 }
@@ -716,5 +817,225 @@ mod tests {
         assert_eq!(weapon_label("pistol"), "Pistol");
         assert_eq!(weapon_label("rep_weap_inf_thermaldetonator"), "Thermal Detonator");
         assert_eq!(weapon_label("rep_weap_inf_fusioncutter"), "Fusion Cutter");
+    }
+
+    // --- In-battle rebuild (`LoadoutKit::rebuild`), on in-memory classes. ---
+
+    use crate::classdb::{fnv1a_lowercase, ClassDb, ClassDef};
+
+    /// A class db from in-memory rows (name, base, props) through the real
+    /// loader, the roster suite's way.
+    fn fixture_db(rows: &[(&str, &str, &[(&str, &str)])]) -> ClassDb {
+        let defs: Vec<ClassDef> = rows
+            .iter()
+            .map(|(name, base, props)| ClassDef {
+                name: (*name).into(),
+                kind: String::new(),
+                base: (*base).into(),
+                props: props
+                    .iter()
+                    .map(|(k, v)| (fnv1a_lowercase(k), (*v).into()))
+                    .collect(),
+            })
+            .collect();
+        let path = std::env::temp_dir().join(format!(
+            "openbf-loadout-catalog-{}-{:?}.ron",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::write(&path, ron::to_string(&defs).unwrap()).unwrap();
+        let mut db = ClassDb::default();
+        assert_eq!(db.load(&path).unwrap(), rows.len());
+        std::fs::remove_file(&path).unwrap();
+        db
+    }
+
+    /// Two plain infantry classes (a rifle and a carbine, both `_weap_inf_`
+    /// blasters with a slow bolt), registered on team 0 of a fresh sim, with
+    /// the loadout kit of slot 0 installed. The kit wears the rifle with no
+    /// attachments.
+    struct Round {
+        sim: core::sim::Sim,
+        kit: LoadoutKit,
+        stock: usize,
+        visuals: Vec<crate::walk::ClassVisual>,
+    }
+
+    fn round() -> Round {
+        let db = fixture_db(&[
+            ("rep_ord", "bolt", &[("MaxDamage", "30"), ("Velocity", "100"), ("LifeSpan", "1.0")]),
+            (
+                "rep_weap_inf_rifle",
+                "cannon",
+                &[("OrdnanceName", "rep_ord"), ("RoundsPerClip", "30"), ("ReloadTime", "2.0")],
+            ),
+            (
+                "rep_weap_inf_carbine",
+                "cannon",
+                &[("OrdnanceName", "rep_ord"), ("RoundsPerClip", "20"), ("ReloadTime", "1.5")],
+            ),
+            (
+                "rep_inf_rifleman",
+                "soldier",
+                &[("WeaponName1", "rep_weap_inf_rifle"), ("WeaponAmmo1", "5"), ("MaxHealth", "300")],
+            ),
+            (
+                "rep_inf_scout",
+                "soldier",
+                &[("WeaponName1", "rep_weap_inf_carbine"), ("WeaponAmmo1", "5"), ("MaxHealth", "250")],
+            ),
+        ]);
+        let roster = FactionRoster {
+            faction: "rep".into(),
+            classes: ["rep_inf_rifleman", "rep_inf_scout"]
+                .iter()
+                .map(|c| ClassRoster::build(&db, c, 1, None).unwrap())
+                .collect(),
+        };
+        let mut sim = core::sim::Sim::empty(1);
+        let mut names = Vec::new();
+        let mut visuals = Vec::new();
+        let mut table = Vec::new();
+        for c in &roster.classes {
+            table.push(c.register(&mut sim, &mut names));
+            visuals.push(crate::walk::ClassVisual::from_roster_with_held(c));
+        }
+        sim.classes[0] = table;
+        let stock = sim.classes[0].len();
+        let mut cat = SideCatalog::from_roster(&roster);
+        cat.bind(&names);
+        let seats = [SeatLoadouts {
+            slot: 0,
+            armies: vec![(
+                "rep".into(),
+                NamedLoadout {
+                    name: "Worn".into(),
+                    primary: NamedArmed {
+                        weapon: "rep_weap_inf_rifle".into(),
+                        attachments: Vec::new(),
+                    },
+                    ..NamedLoadout::default()
+                },
+            )],
+        }];
+        let kit = install_kits(&mut sim, &roster, &names, 0, &seats, &mut visuals)
+            .pop()
+            .expect("the fixture's loadout installs");
+        Round { sim, kit, stock, visuals }
+    }
+
+    /// `kit.loadout` with the given attachments on its primary.
+    fn with_attachments(kit: &LoadoutKit, names: &[&str]) -> Loadout {
+        let mut l = kit.loadout.clone();
+        l.name = "Edited".into();
+        l.primary.attachments = names
+            .iter()
+            .map(|n| kit.cat.attachment(n).unwrap_or_else(|| panic!("{n}")))
+            .collect();
+        l
+    }
+
+    #[test]
+    fn rebuild_swaps_the_class_and_fits_the_new_primary() {
+        let mut r = round();
+        assert_eq!(r.kit.class, r.stock, "the install's class follows the stock table");
+        let old = r.kit.class;
+        let classes = r.sim.classes[0].len();
+        let edited = with_attachments(&r.kit, &["3x Holoscope", "Power Cell +20"]);
+        let (new, visual) = r.kit.rebuild(&mut r.sim, edited.clone()).expect("a changed loadout rebuilds");
+        assert_eq!(new, classes, "the new class lands at the end of the table");
+        assert_eq!(r.sim.classes[0].len(), classes + 1);
+        assert_eq!(r.sim.class_owner(0, new), Some(0));
+        assert_ne!(r.sim.class_owner(0, old), Some(0), "the old class is no longer slot 0's");
+        assert_eq!(r.sim.spawn_class_indices(0, 0), vec![new]);
+        assert_eq!(r.sim.spawn_class_indices(1, 0), (0..r.stock).collect::<Vec<_>>());
+        assert_eq!(r.sim.ai_class_weights(0)[new], 0.0, "bots never draw it");
+        assert_eq!(r.sim.ai_class_weights(0)[old], 0.0, "nor the retired one");
+        assert_eq!((r.kit.class, &r.kit.loadout), (new, &edited));
+        assert_eq!(visual.label, "Edited");
+        let w = &r.sim.weapon_classes[r.sim.classes[0][new].weapon_class];
+        assert_eq!(w.name, "rep_weap_inf_rifle+3x Holoscope+Power Cell +20");
+        assert_eq!(w.rounds_per_clip, 50, "30 + 20");
+        assert_eq!(w.zoom_max, 3.0);
+        assert_eq!(core::ads::AdsClass::zoom_of(w), 3.0, "aiming down sights sees the optic");
+        let stock = r.sim.weapon_classes.iter().find(|w| w.name == "rep_weap_inf_rifle").unwrap();
+        assert_eq!(stock.rounds_per_clip, 30, "the stock weapon is untouched");
+    }
+
+    #[test]
+    fn rebuild_again_retires_each_class_in_turn() {
+        let mut r = round();
+        let first = r.kit.rebuild(&mut r.sim, with_attachments(&r.kit, &["Power Cell +20"])).unwrap().0;
+        let second = r.kit.rebuild(&mut r.sim, with_attachments(&r.kit, &["8x Macroscope"])).unwrap().0;
+        assert_eq!(second, first + 1);
+        assert_eq!(r.sim.spawn_class_indices(0, 0), vec![second]);
+        assert_ne!(r.sim.class_owner(0, first), Some(0));
+        // Going back to a loadout once worn builds a fresh class, never a revival.
+        let third = r.kit.rebuild(&mut r.sim, with_attachments(&r.kit, &["Power Cell +20"])).unwrap().0;
+        assert_eq!(third, second + 1);
+        assert_eq!(r.sim.spawn_class_indices(0, 0), vec![third]);
+    }
+
+    #[test]
+    fn rebuild_with_the_worn_loadout_changes_nothing() {
+        let mut r = round();
+        let (classes, weapons) = (r.sim.classes[0].len(), r.sim.weapon_classes.len());
+        let (class, loadout) = (r.kit.class, r.kit.loadout.clone());
+        assert!(r.kit.rebuild(&mut r.sim, loadout.clone()).is_none());
+        assert_eq!(r.sim.classes[0].len(), classes);
+        assert_eq!(r.sim.weapon_classes.len(), weapons);
+        assert_eq!((r.kit.class, &r.kit.loadout), (class, &loadout));
+        assert_eq!(r.sim.spawn_class_indices(0, 0), vec![class], "the worn class stays slot 0's");
+    }
+
+    #[test]
+    fn rebuild_to_another_primary_uses_that_weapon() {
+        let mut r = round();
+        let carbine = r.kit.cat.weapon("rep_weap_inf_carbine", WeaponRole::Primary).unwrap();
+        let mut l = r.kit.loadout.clone();
+        l.primary = Armed { weapon: carbine, attachments: vec![r.kit.cat.attachment("Power Cell +20").unwrap()] };
+        let (new, _) = r.kit.rebuild(&mut r.sim, l).unwrap();
+        let w = &r.sim.weapon_classes[r.sim.classes[0][new].weapon_class];
+        assert!(w.name.starts_with("rep_weap_inf_carbine+"), "{}", w.name);
+        assert_eq!(w.rounds_per_clip, 40, "20 + 20");
+        assert_eq!(r.visuals.len(), r.sim.classes[0].len() - 1, "the caller adds the new visual");
+    }
+
+    #[test]
+    fn rebuild_clones_fly_cod_bolts_when_the_round_assists() {
+        // The fixture's rifle is a `_weap_inf_` blaster with a plain 100 m/s
+        // bolt, so it qualifies for `WeaponClass::cod_bolts`.
+        for cod in [false, true] {
+            let mut r = round();
+            r.sim.cod_assist = cod;
+            let (new, _) = r.kit.rebuild(&mut r.sim, with_attachments(&r.kit, &["Power Cell +20"])).unwrap();
+            let w = &r.sim.weapon_classes[r.sim.classes[0][new].weapon_class];
+            if cod {
+                assert_eq!(w.ordnance.velocity, core::weapon::COD_BOLT_SPEED);
+            } else {
+                assert_eq!(w.ordnance.velocity, 100.0);
+            }
+        }
+    }
+
+    #[test]
+    fn rebuild_passives_change_health_and_speed() {
+        let mut r = round();
+        let base = r.sim.classes[0][0].clone();
+        let mut l = r.kit.loadout.clone();
+        l.name = "Tank".into();
+        l.passives = vec![r.kit.cat.passive("Heavy Plating").unwrap()];
+        let (new, _) = r.kit.rebuild(&mut r.sim, l).unwrap();
+        let c = &r.sim.classes[0][new];
+        assert_eq!(c.max_health, base.max_health + 100.0);
+        assert!(c.consts.max_speed < base.consts.max_speed, "{} vs {}", c.consts.max_speed, base.consts.max_speed);
+        // A scout build goes the other way.
+        let mut l = r.kit.loadout.clone();
+        l.name = "Scout".into();
+        l.passives = vec![r.kit.cat.passive("Scout Armor").unwrap()];
+        let (new, _) = r.kit.rebuild(&mut r.sim, l).unwrap();
+        let c = &r.sim.classes[0][new];
+        assert_eq!(c.max_health, base.max_health - 50.0);
+        assert!(c.consts.max_speed > base.consts.max_speed);
     }
 }
