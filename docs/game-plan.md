@@ -128,10 +128,11 @@ None of these has been tried in OpenBF yet. Drop each into `openbf_data/mods/` a
 | --- | --- | --- | --- |
 | [Battles of the Storm](https://www.moddb.com/mods/star-wars-battlefront-2-battles-of-the-storm) (lorul1, 2015) | 5 huge maps with planetary and space battles, about 1.75 GB | The biggest scale found; closest to the Battlefield feel | High: likely custom scripting; players report missing effects |
 | [Classic Battlefront XL Map Pack](https://www.moddb.com/mods/the-battlefront-project/addons/classic-battlefront-xl-map-pack) (2010) | Six first-Battlefront maps combined into extra-large maps with flyers, about 122 MB | Large ground maps with starfighters, as Conquest wants | Medium: may depend on The Battlefront Project's own side mod |
+| [Star Wars Battlefront II Demake](https://www.moddb.com/mods/star-wars-battlefront-ii-demake) (by the creator of Battles of the Storm) | Recreates the 2017 Battlefront II maps in the 2005 format, from scratch-built and 2005 assets (e.g. Tatooine: Mos Eisley) | 2017-style maps without porting Frostbite assets ourselves | High: early alpha; the author warns of pop-in, see-through walls, collision and AI problems, crashes |
 | [Ground to Space Example Map](https://www.moddb.com/addons/ground-to-space-example-map) (lorul1) | A small Tatooine test of ground-to-space, with source files on GameToast | Shows how the stretch goal was done in the original engine | High: the trick may rely on scripting OpenBF doesn't translate |
 | [Space to Ground Map Pack 1](https://www.moddb.com/addons/utapau-orbital-attack) (Redline) and [Capital Down](https://www.moddb.com/addons/capital-down-map-pack-20) (DarthDaddy) | Hoth, Naboo and Utapau with space and sky-to-ground play | More ground-to-space examples | High, as above |
 
-Test the Classic Battlefront XL pack first as the safest large map, then Battles of the Storm as the biggest.
+Test the Classic Battlefront XL pack first as the safest large map, then Battles of the Storm as the biggest. Load one Demake map early to see if the mod loader reports it Supported: if it does, it is the cheap route to 2017-style maps (porting Frostbite maps ourselves is weeks per map, and EA's assets must stay private).
 
 ## Asset sources
 
@@ -142,6 +143,7 @@ Git (AGENTS.md).
 | Mod | Link | For |
 |---|---|---|
 | HD Graphics Mod | https://www.moddb.com/mods/hd-graphics-mod | Higher-resolution textures and models (saved 2026-12-17) |
+| Star Wars Battlefront II Demake | https://www.moddb.com/mods/star-wars-battlefront-ii-demake | 2017-style maps in the 2005 format; ask the author before using them in Gal Skirmish (saved 2026-12-17) |
 
 ## Cut from earlier plans
 
