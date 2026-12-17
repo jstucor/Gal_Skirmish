@@ -26,7 +26,23 @@ impl Renderer {
         else {
             return Err(RenderError::HeadlessOnly);
         };
-        let (w, h) = (*width, *height);
+        self.read_texture(texture, *width, *height)
+    }
+
+    /// `[ours]` The pixels of an offscreen [`crate::FrameTarget`] as tight
+    /// RGBA8 rows: a picture drawn with [`Renderer::render_frame_to`] (the
+    /// loadout screen's soldier and weapons) without a second device.
+    pub fn read_target(&self, target: &crate::FrameTarget) -> Result<(Vec<u8>, u32, u32), RenderError> {
+        let [w, h] = target.size();
+        self.read_texture(&target.0.texture, w, h)
+    }
+
+    fn read_texture(
+        &self,
+        texture: &wgpu::Texture,
+        w: u32,
+        h: u32,
+    ) -> Result<(Vec<u8>, u32, u32), RenderError> {
         let unpadded = 4 * w;
         let padded = padded_bytes_per_row(w);
 

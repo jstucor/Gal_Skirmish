@@ -328,6 +328,11 @@ pub struct Sim {
     /// that player slot sees and takes, and that bots never draw. SETUP data
     /// like `classes`; empty (or shorter) = every class is everyone's.
     pub class_owner: [Vec<Option<u8>>; 2],
+    /// `[ours]` Per-team scale on the damage explosions deal each class
+    /// (`class_blast[team][class]`): a custom loadout's blast padding
+    /// (`crate::loadout::blast_scale`). SETUP data like `classes`; empty
+    /// (or shorter) = 1 for every class.
+    pub class_blast: [Vec<f32>; 2],
     /// Per-team AI spawning permission (campaign missions can hold AI spawning
     /// off at startup until an `AllowAiSpawn` stage mutation enables it).
     pub ai_spawn_allowed: [bool; 2],
@@ -1316,6 +1321,7 @@ impl Sim {
             test_rosters: [None; 2],
             class_enabled: [Vec::new(), Vec::new()],
             class_owner: [Vec::new(), Vec::new()],
+            class_blast: [Vec::new(), Vec::new()],
             ai_spawn_allowed: [true, true],
             heroes: None,
             metagame_heroes: false,

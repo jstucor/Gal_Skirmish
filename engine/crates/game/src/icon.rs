@@ -250,7 +250,7 @@ fn icon_camera(target: Vec3, dist: f32) -> render::Camera {
 
 /// A key light from above the camera's left, a cool fill from behind on the
 /// other side to lift the helmet's edge, and a soft ambient.
-fn studio_light() -> render::Lighting {
+pub fn studio_light() -> render::Lighting {
     render::Lighting {
         // Directions the light travels.
         sun_dir: Vec3::new(-0.35, -0.6, -0.72).normalize(),

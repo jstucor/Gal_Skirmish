@@ -141,6 +141,10 @@ pub struct SoldierMods {
     /// unlimited weapon unlimited).
     pub extra_clips: u32,
     pub immune_to_mines: bool,
+    /// Scales the damage explosions deal the soldier (blast padding): not
+    /// a class field, the game layer hands it to
+    /// [`crate::sim::Sim::set_class_blast`] ([`blast_scale`]).
+    pub blast_scale: f32,
 }
 
 impl Default for SoldierMods {
@@ -153,6 +157,7 @@ impl Default for SoldierMods {
             energy_bar: 0.0,
             extra_clips: 0,
             immune_to_mines: false,
+            blast_scale: 1.0,
         }
     }
 }
@@ -202,6 +207,20 @@ pub struct AttachmentDef {
 pub struct PassiveDef {
     pub name: String,
     pub mods: SoldierMods,
+    /// The perk slot it fills (1-3, the screen's Perk 1-3); 0 fits any. A
+    /// loadout holds at most one passive of each tier.
+    pub tier: u8,
+}
+
+/// The product of the loadout's passives' [`SoldierMods::blast_scale`]
+/// (1 with none, or an unknown passive).
+pub fn blast_scale(catalog: &Catalog, loadout: &Loadout) -> f32 {
+    loadout
+        .passives
+        .iter()
+        .filter_map(|&p| catalog.passives.get(p as usize))
+        .map(|p| p.mods.blast_scale)
+        .product()
 }
 
 /// What a weapon in the catalog is for.
@@ -400,6 +419,14 @@ impl Loadout {
                 return Err(LoadoutError::NotInPool);
             }
             if self.passives[..n].contains(&p) {
+                return Err(LoadoutError::DuplicatePassive);
+            }
+            let tier = catalog.passives[p as usize].tier;
+            if tier != 0
+                && self.passives[..n]
+                    .iter()
+                    .any(|&q| catalog.passives.get(q as usize).is_some_and(|d| d.tier == tier))
+            {
                 return Err(LoadoutError::DuplicatePassive);
             }
         }
@@ -641,6 +668,7 @@ mod tests {
             passives: vec![
                 PassiveDef {
                     name: "plating".into(),
+                    tier: 0,
                     mods: SoldierMods {
                         max_health: 50.0,
                         ..Default::default()
@@ -648,6 +676,7 @@ mod tests {
                 },
                 PassiveDef {
                     name: "scavenger".into(),
+                    tier: 0,
                     mods: SoldierMods {
                         extra_clips: 1,
                         ..Default::default()
@@ -655,6 +684,7 @@ mod tests {
                 },
                 PassiveDef {
                     name: "light".into(),
+                    tier: 0,
                     mods: SoldierMods {
                         speed: 1.1,
                         ..Default::default()
@@ -662,6 +692,7 @@ mod tests {
                 },
                 PassiveDef {
                     name: "spare".into(),
+                    tier: 0,
                     mods: SoldierMods::default(),
                 },
             ],

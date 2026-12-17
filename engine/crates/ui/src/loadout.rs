@@ -45,8 +45,16 @@ pub fn slot_title(kind: SlotKind) -> &'static str {
         SlotKind::Lethal => "Lethal",
         SlotKind::Tactical => "Tactical",
         SlotKind::Field => "Field Ability",
-        SlotKind::Passive => "Passive",
+        SlotKind::Passive => "Perk",
     }
+}
+
+/// A picture the game layer drew and loaded (the soldier, a weapon): its
+/// texture and its size in pixels, which the screen fits in its box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Picture {
+    pub id: egui::TextureId,
+    pub size: [f32; 2],
 }
 
 /// One row of the loadout page.
@@ -63,6 +71,10 @@ pub struct SlotRow {
     pub attachments: Option<(u8, u8)>,
     /// The mode keeps this slot at its default (Conquest's base units).
     pub locked: bool,
+    /// The pick's picture (a weapon), when drawn.
+    pub image: Option<Picture>,
+    /// What the pick does (a perk's gains and costs), each better or worse.
+    pub effects: Vec<(String, bool)>,
 }
 
 /// One stat bar. `base` and `value` are 0..1 of the bar: the stock
@@ -92,6 +104,8 @@ pub struct AttachmentOption {
     pub effects: Vec<(String, bool)>,
     pub equipped: bool,
     pub locked: bool,
+    /// The option's picture (a weapon), when drawn.
+    pub image: Option<Picture>,
 }
 
 /// One of the weapon's attachment slots: its name and what is in it.
@@ -149,6 +163,12 @@ pub struct LoadoutScreen {
     pub unit_name: String,
     pub unit_note: String,
     pub soldier_stats: Vec<Stat>,
+    /// The soldier wearing the loadout, when drawn.
+    pub portrait: Option<Picture>,
+    /// The game draws the soldier live in the 3-D pass, in
+    /// [`stage_box`]: the screen leaves its backdrop open and draws no
+    /// soldier of its own.
+    pub stage: bool,
     pub gunsmith: Option<Gunsmith>,
     pub picker: Option<Picker>,
     /// The armies a loadout is built for (Left / Right), and the one shown.
@@ -390,9 +410,23 @@ fn wrapped(
     h
 }
 
-fn backdrop(p: &Painter, f: &Frame, side: usize) {
+/// The colour behind the screen (sRGB): the game clears the frame to it
+/// when the soldier stands live ([`LoadoutScreen::stage`]).
+pub const BACKDROP: [u8; 3] = HULL;
+
+/// Where the live soldier stands on the loadout page, `[x0, y0, x1, y1]`
+/// as shares of a window of `aspect` (width / height): the middle column.
+pub fn stage_box(aspect: f32) -> [f32; 4] {
+    let (w, h) = (448.0 * aspect.max(0.5), 448.0);
+    let (cx0, cx1) = (24.0 + 300.0 + 16.0, w - 24.0 - 232.0 - 16.0);
+    [cx0 / w, 76.0 / h, cx1.max(cx0 + 1.0) / w, (h - 64.0) / h]
+}
+
+fn backdrop(p: &Painter, f: &Frame, side: usize, open: bool) {
     let full = f.rect(0.0, 0.0, f.w, f.h);
-    p.rect_filled(full, 0.0, Color32::from_rgb(HULL[0], HULL[1], HULL[2]));
+    if !open {
+        p.rect_filled(full, 0.0, Color32::from_rgb(HULL[0], HULL[1], HULL[2]));
+    }
     // A cool glow behind the soldier and a darker floor.
     let accent = tint::LOADOUT_SIDES[side.min(1)];
     let mut mesh = egui::Mesh::default();
@@ -438,7 +472,15 @@ fn prompts(p: &Painter, ctx: &egui::Context, f: &Frame, items: &[(String, String
     let y = f.h - 22.0;
     for (key, what) in items {
         let c = f.at(x + 8.0, y);
-        let kw = if key.chars().count() > 1 { 11.0 } else { 8.0 };
+        // The key's outline is as wide as its label ("Start"), at least a
+        // circle.
+        let font = egui_font(ctx, &LIST);
+        let label = ctx.fonts_mut(|fo| {
+            fo.layout_no_wrap(LIST.case.apply(key).into_owned(), font, egui_color(tint::HELP))
+                .size()
+                .x
+        }) / f.ppu;
+        let kw = (label * 0.5 + 5.0).max(8.0);
         p.rect_stroke(
             Rect::from_center_size(
                 c + Vec2::new(f.u(kw - 8.0), 0.0),
@@ -668,6 +710,130 @@ fn row_panel(p: &Painter, f: &Frame, r: Rect, selected: bool, accent: Tint) {
     }
 }
 
+/// `pic` fitted inside `r`, centred, its aspect kept.
+fn picture(p: &Painter, r: Rect, pic: &Picture) {
+    let [pw, ph] = pic.size;
+    if pw <= 0.0 || ph <= 0.0 {
+        return;
+    }
+    let k = (r.width() / pw).min(r.height() / ph);
+    let fit = Rect::from_center_size(r.center(), Vec2::new(pw * k, ph * k));
+    p.image(
+        pic.id,
+        fit,
+        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+        Color32::WHITE,
+    );
+}
+
+/// A row of effect tags from `(x, y)`, wrapping at `right`; returns the
+/// y under the last line.
+fn effect_tags(
+    p: &Painter,
+    ctx: &egui::Context,
+    f: &Frame,
+    (x, mut y): (f32, f32),
+    right: f32,
+    effects: &[(String, bool)],
+) -> f32 {
+    let mut ex = x;
+    for (e, good) in effects {
+        let t = if *good {
+            tint::LOADOUT_GOOD
+        } else {
+            tint::LOADOUT_BAD
+        };
+        let font = egui_font(ctx, &TAG);
+        let width = ctx.fonts_mut(|fo| {
+            fo.layout_no_wrap(TAG.case.apply(e).into_owned(), font, egui_color(t))
+                .size()
+                .x
+        }) / f.ppu;
+        if ex > x && ex + width > right {
+            ex = x;
+            y += 13.0;
+        }
+        text(p, ctx, f.at(ex, y), Align2::LEFT_TOP, &TAG, t, e);
+        ex += width + 8.0;
+    }
+    y + 13.0
+}
+
+/// One tile of the loadout page: its label, its pick in `name_style`, its
+/// picture on the right, its perk effects and attachment pips under.
+fn tile(
+    p: &Painter,
+    ctx: &egui::Context,
+    f: &Frame,
+    (x, y, w, h): (f32, f32, f32, f32),
+    row: &SlotRow,
+    selected: bool,
+    name_style: &TextStyle,
+) {
+    let accent = tint::LOADOUT_ACCENT;
+    row_panel(p, f, f.rect(x, y, w, h), selected, accent);
+    let pad = 10.0;
+    text(
+        p,
+        ctx,
+        f.at(x + pad, y + 7.0),
+        Align2::LEFT_TOP,
+        &LIST,
+        if selected { accent } else { tint::LOADOUT_DIM },
+        &row.label,
+    );
+    let right = if row.locked {
+        "Locked"
+    } else {
+        row.detail.as_str()
+    };
+    text(
+        p,
+        ctx,
+        f.at(x + w - pad, y + 7.0),
+        Align2::RIGHT_TOP,
+        &LIST,
+        tint::LOADOUT_DIM,
+        right,
+    );
+    // A weapon's picture fills the tile's lower right; its name sits over
+    // the picture's left edge.
+    if let Some(pic) = &row.image {
+        let r = f.rect(x + w * 0.30, y + 22.0, w * 0.70 - pad, h - 30.0);
+        picture(p, r, pic);
+    }
+    let name_tint = if row.locked { tint::DIMMED } else { tint::BODY };
+    let name_y = if row.image.is_some() { y + h - 30.0 } else { y + 24.0 };
+    text(
+        p,
+        ctx,
+        f.at(x + pad, name_y),
+        Align2::LEFT_TOP,
+        name_style,
+        name_tint,
+        &row.name,
+    );
+    if !row.effects.is_empty() {
+        effect_tags(p, ctx, f, (x + pad, y + 46.0), x + w - pad, &row.effects);
+    }
+    if let Some((n, cap)) = row.attachments {
+        for k in 0..cap {
+            let c = f.at(x + w - pad - 4.0 - (cap - 1 - k) as f32 * 12.0, y + h - 10.0);
+            let r = Rect::from_center_size(c, Vec2::splat(f.u(7.0)));
+            if k < n {
+                p.rect_filled(r, 0.0, egui_color(accent));
+            } else {
+                p.rect_stroke(
+                    r,
+                    0.0,
+                    Stroke::new(1.0_f32, egui_color(tint::LOADOUT_DIM)),
+                    egui::StrokeKind::Inside,
+                );
+            }
+        }
+    }
+}
+
 fn draw_loadout_page(p: &Painter, ctx: &egui::Context, f: &Frame, m: &LoadoutScreen) {
     let accent = tint::LOADOUT_ACCENT;
     let side = tint::LOADOUT_SIDES[m.side.min(1)];
@@ -709,105 +875,79 @@ fn draw_loadout_page(p: &Painter, ctx: &egui::Context, f: &Frame, m: &LoadoutScr
         );
     }
 
-    // The slots.
-    let (x, w) = (20.0, 250.0);
-    let mut y = 62.0;
-    for (i, row) in m.rows.iter().enumerate() {
-        let tall = row.kind.has_gunsmith();
-        let h = if tall { 42.0 } else { 40.0 };
-        let r = f.rect(x, y, w, h - 3.0);
-        let sel = i == m.cursor;
-        row_panel(p, f, r, sel, accent);
-        text(
-            p,
-            ctx,
-            f.at(x + 10.0, y + 3.0),
-            Align2::LEFT_TOP,
-            &LIST,
-            tint::LOADOUT_DIM,
-            &row.label,
-        );
-        let name_tint = if row.locked { tint::DIMMED } else { tint::BODY };
-        text(
-            p,
-            ctx,
-            f.at(x + 10.0, y + 18.0),
-            Align2::LEFT_TOP,
-            &BODY,
-            name_tint,
-            &row.name,
-        );
-        let right = if row.locked {
-            "Locked"
-        } else {
-            row.detail.as_str()
-        };
-        text(
-            p,
-            ctx,
-            f.at(x + w - 8.0, y + 3.0),
-            Align2::RIGHT_TOP,
-            &LIST,
-            tint::LOADOUT_DIM,
-            right,
-        );
-        if let Some((n, cap)) = row.attachments {
-            for k in 0..cap {
-                let c = f.at(x + w - 12.0 - (cap - 1 - k) as f32 * 10.0, y + 28.0);
-                if k < n {
-                    p.rect_filled(
-                        Rect::from_center_size(c, Vec2::splat(f.u(6.0))),
-                        0.0,
-                        egui_color(accent),
-                    );
-                } else {
-                    p.rect_stroke(
-                        Rect::from_center_size(c, Vec2::splat(f.u(6.0))),
-                        0.0,
-                        Stroke::new(1.0_f32, egui_color(tint::LOADOUT_DIM)),
-                        egui::StrokeKind::Inside,
-                    );
-                }
-            }
+    // Three columns: the weapons (and the soldier's stats) on the left,
+    // the soldier in the middle, the equipment and perks on the right.
+    let top = 64.0;
+    let gap = 8.0;
+    let (lx, lw) = (24.0, 300.0);
+    let rw = 232.0;
+    let rx = f.w - 24.0 - rw;
+    let tile_of = |i: usize| m.rows.get(i).map(|r| (i, r));
+    let mut y = top;
+    for (i, h) in [(0usize, 116.0), (1, 88.0)] {
+        if let Some((i, row)) = tile_of(i) {
+            tile(p, ctx, f, (lx, y, lw, h), row, i == m.cursor, &ITEM);
         }
-        y += h;
+        y += h + gap;
     }
-
-    // The soldier.
-    let right_x = f.w - 210.0;
-    let cx = (x + w + right_x) * 0.5;
-    soldier(p, f, cx, f.h - 58.0, (f.h - 130.0).min(320.0), side);
-
-    // The unit and its stats.
-    let rw = 190.0;
-    p.rect_filled(f.rect(right_x, 62.0, rw, 4.0), 0.0, egui_color(side));
+    // The soldier's stats under the weapons.
+    y += 6.0;
     text(
         p,
         ctx,
-        f.at(right_x, 72.0),
+        f.at(lx, y),
         Align2::LEFT_TOP,
-        &ITEM,
+        &BODY,
         tint::BODY,
         &m.unit_name,
     );
-    let note_h = wrapped(
+    stats(p, ctx, f, lx, y + 24.0, lw, &m.soldier_stats);
+
+    let mut y = top;
+    for i in 2..m.rows.len() {
+        let row = &m.rows[i];
+        let h = if row.kind == SlotKind::Passive { 58.0 } else { 42.0 };
+        if row.kind == SlotKind::Passive && m.rows[i - 1].kind != SlotKind::Passive {
+            y += 6.0;
+        }
+        tile(p, ctx, f, (rx, y, rw, h), row, i == m.cursor, &BODY);
+        y += h + 6.0;
+    }
+
+    // The soldier, between the columns, on a soft floor glow.
+    let (cx0, cx1) = (lx + lw + 16.0, rx - 16.0);
+    let side = tint::LOADOUT_SIDES[m.side.min(1)];
+    let floor = f.at((cx0 + cx1) * 0.5, f.h - 60.0);
+    p.add(Shape::ellipse_filled(
+        floor,
+        Vec2::new(f.u((cx1 - cx0) * 0.42), f.u(10.0)),
+        faded(side, 0.22),
+    ));
+    if cx1 - cx0 > 60.0 && !m.stage {
+        let r = f.rect(cx0, top - 4.0, cx1 - cx0, f.h - 62.0 - (top - 4.0));
+        match &m.portrait {
+            Some(pic) => picture(p, r, pic),
+            None => soldier(p, f, (cx0 + cx1) * 0.5, f.h - 62.0, (f.h - 140.0).min(300.0), side),
+        }
+    }
+    // Which army the loadout is for, under the loadout tabs.
+    text(
         p,
         ctx,
-        f.at(right_x, 98.0),
-        f.u(rw),
-        &LIST,
+        f.at(f.w - 24.0, 46.0),
+        Align2::RIGHT_TOP,
+        &TAG,
         tint::LOADOUT_DIM,
         &m.unit_note,
-    ) / f.ppu;
-    stats(p, ctx, f, right_x, 108.0 + note_h, rw, &m.soldier_stats);
+    );
 
     text(
         p,
         ctx,
-        f.at(f.w - 24.0, f.h - 22.0),
-        Align2::RIGHT_CENTER,
-        &LIST,
-        accent,
+        f.at((cx0 + cx1) * 0.5, f.h - 54.0),
+        Align2::CENTER_TOP,
+        &TAG,
+        tint::LOADOUT_ACCENT,
         &m.lock_note,
     );
 }
@@ -1061,6 +1201,8 @@ fn draw_picker_page(p: &Painter, ctx: &egui::Context, f: &Frame, m: &LoadoutScre
             } else {
                 (tint::LOADOUT_BAD, "-")
             };
+            // An effect that carries its own sign ("+100 Health") keeps it.
+            let sign = if e.starts_with(['+', '-']) { "" } else { sign };
             let r = text(
                 p,
                 ctx,
@@ -1084,6 +1226,26 @@ fn draw_picker_page(p: &Painter, ctx: &egui::Context, f: &Frame, m: &LoadoutScre
             tint::LOADOUT_DIM,
             &format!("{} / {}", k.cursor + 1, k.options.len()),
         );
+    }
+    // The highlighted option, large, between the list and the stats.
+    if let Some(o) = k.options.get(k.cursor) {
+        let (px0, px1) = (x + w + 24.0, f.w - 236.0);
+        if px1 - px0 > 80.0 {
+            if let Some(pic) = &o.image {
+                picture(p, f.rect(px0, 80.0, px1 - px0, 150.0), pic);
+            }
+            let ny = if o.image.is_some() { 244.0 } else { 80.0 };
+            text(
+                p,
+                ctx,
+                f.at(px0, ny),
+                Align2::LEFT_TOP,
+                &ITEM,
+                tint::BODY,
+                &o.name,
+            );
+            effect_tags(p, ctx, f, (px0, ny + 30.0), px1, &o.effects);
+        }
     }
     if !k.stats.is_empty() {
         let right_x = f.w - 210.0;
@@ -1109,7 +1271,8 @@ pub fn draw_loadout(ctx: &egui::Context, m: &LoadoutScreen) {
         egui::Id::new("loadout_screen"),
     ));
     let f = Frame::new(ctx);
-    backdrop(&p, &f, m.side);
+    let live = m.stage && m.picker.is_none() && m.gunsmith.is_none();
+    backdrop(&p, &f, m.side, live);
     match (&m.picker, &m.gunsmith) {
         (Some(k), _) => draw_picker_page(&p, ctx, &f, m, k),
         (None, Some(g)) => draw_gunsmith_page(&p, ctx, &f, m, g),
@@ -1128,8 +1291,12 @@ pub fn sample(gunsmith: bool) -> LoadoutScreen {
         detail: detail.into(),
         attachments: att,
         locked: false,
+        image: None,
+        effects: Vec::new(),
     };
     let mut m = LoadoutScreen {
+        portrait: None,
+        stage: false,
         mode: "Strike Team".into(),
         side: 0,
         side_name: "Republic".into(),
@@ -1200,6 +1367,7 @@ pub fn sample(gunsmith: bool) -> LoadoutScreen {
             effects: fx.iter().map(|(e, g)| (e.to_string(), *g)).collect(),
             equipped,
             locked: false,
+            image: None,
         };
         m.gunsmith = Some(Gunsmith {
             row: 0,
@@ -1310,6 +1478,7 @@ mod tests {
             effects: Vec::new(),
             equipped: false,
             locked: false,
+            image: None,
         };
         m.picker = Some(Picker {
             row: 2,
@@ -1352,6 +1521,7 @@ mod tests {
                     effects: vec![("Range".into(), true)],
                     equipped: i == 3,
                     locked: false,
+                    image: None,
                 })
                 .collect(),
             cursor: 10,
