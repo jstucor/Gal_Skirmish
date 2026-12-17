@@ -214,8 +214,21 @@ impl WeaponMods {
         w.reload_time *= self.reload;
         w.ordnance.velocity *= self.range;
         w.ordnance.max_damage *= self.damage;
+        // A flight-time falloff reaches `velocity x time` metres: a faster
+        // bolt would stretch it. Cold War's damage distances do not follow
+        // bullet velocity (only `falloff` moves them), so a Cold War gun
+        // shifts its times back by the velocity factor.
+        let reach = if w.cold_war && self.range > 0.0 {
+            self.falloff / self.range
+        } else {
+            self.falloff
+        };
+        for b in &mut w.ordnance.bands {
+            b.from_age *= reach;
+            b.damage *= self.damage;
+        }
         if let Some(f) = &mut w.ordnance.falloff {
-            f.start_time *= self.falloff;
+            f.start_time *= reach;
             // The end damage is a damage too (negative: no falloff).
             if f.end_damage >= 0.0 {
                 f.end_damage *= self.damage;

@@ -238,6 +238,10 @@ fn team_templates(
                 // `[ours]` The local players' loadouts for this army, each a
                 // class only its player takes (`docs/loadout-sync.md` §4).
                 if !b.loadouts.is_empty() {
+                    // `[ours]` The Cold War base guns first, so a loadout's
+                    // attachment clones are built from them
+                    // (`roster::cw_base`; run again, unchanged, at setup).
+                    game::roster::cw_base::apply_cold_war_guns(sim);
                     game::roster::loadout_catalog::install(
                         sim,
                         &r,

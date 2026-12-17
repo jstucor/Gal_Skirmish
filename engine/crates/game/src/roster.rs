@@ -1987,6 +1987,7 @@ impl FactionRoster {
     }
 }
 
+pub mod cw_base;
 pub mod cw_table;
 pub mod loadout_catalog;
 mod weapon_db;

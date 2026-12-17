@@ -132,6 +132,8 @@ pub fn install_humans(walk: &mut WalkSim, setup: &RoundSetup) -> anyhow::Result<
     // `[ours]` COD-fast bolts and COD-style aim assist (`Sim::cod_feel`).
     walk.sim.cod_feel();
     walk.sim.cold_war_health();
+    // `[ours]` The Cold War base guns (`roster::cw_base`).
+    crate::roster::cw_base::apply_cold_war_guns(&mut walk.sim);
     // Issue #171: the LAN marker (`Sim::netplay_rows`; since step 3 it
     // changes no row, the head-count rule is single player's). The
     // game's round build sets it before the opening wave

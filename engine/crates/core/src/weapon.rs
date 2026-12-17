@@ -120,6 +120,7 @@ pub use emitter::{BurnClass, EmitterOrdnance, BURN_SLOTS};
 pub use fatray::FatRayClass;
 pub use ordnance::{
     COD_BOLT_SPEED,
+    DamageBand,
     blast_falloff, DamageDesc, ExplosionClass, Falloff, Health, HealthType, OrdBlend, OrdKind,
     OrdKnot, OrdnanceClass, BOLT_REACH, EXPLOSION_OFFSET, HASH_FALLOFF_DURATION,
     HASH_FALLOFF_END_DAMAGE, HASH_FALLOFF_START, HASH_TEAM_BONUS_SCALE, SHELL_G,
@@ -229,6 +230,10 @@ pub struct WeaponClass {
     /// and every stage too. Default false: BF2 damage. replace: the loadout
     /// catalog marks every Cold War-mapped gun.
     pub cold_war: bool,
+    /// `[ours]` The damage factor of a hit on a soldier's head, as this gun
+    /// has it. `None`: BF2's x3 ([`crate::sim::combat::HEADSHOT_SCALE`]). A
+    /// Cold War base gun takes its own (x1.4 on the wiki's guns).
+    pub head_scale: Option<f32>,
     /// 0 = infinite (RoundsPerClip < 1).
     pub rounds_per_clip: u32,
     pub ammo_per_shot: u32,
@@ -561,6 +566,7 @@ impl Default for WeaponClass {
         Self {
             name: String::new(),
             cold_war: false,
+            head_scale: None,
             rounds_per_clip: 0,
             ammo_per_shot: 1,
             reload_time: 0.01,

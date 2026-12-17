@@ -1510,3 +1510,40 @@ fn cod_bolts_fly_faster_and_reach_as_far() {
     turret.cod_bolts();
     assert_eq!(turret, before);
 }
+
+/// `[ours]` Cold War's damage bands step by bolt age and replace the falloff;
+/// `set_bolt_speed` moves the steps with the speed so they keep their
+/// distances, and keeps the reach.
+#[test]
+fn damage_bands_step_and_follow_the_bolt_speed() {
+    let mut w = WeaponClass::bf2_rifle();
+    w.ordnance.velocity = 100.0;
+    w.ordnance.life_span = 2.0;
+    w.ordnance.max_damage = 30.0;
+    w.ordnance.bands = vec![
+        DamageBand { from_age: 0.5, damage: 20.0 },
+        DamageBand { from_age: 1.0, damage: 10.0 },
+    ];
+    let at = |w: &WeaponClass, age: f32| w.ordnance.damage_desc(age, false).damage;
+    assert_eq!((at(&w, 0.4), at(&w, 0.5), at(&w, 0.99), at(&w, 1.0)), (30.0, 20.0, 20.0, 10.0));
+    w.set_bolt_speed(400.0);
+    // 50 m was 0.5 s, now 0.125 s; the reach is still 200 m.
+    assert_eq!((at(&w, 0.12), at(&w, 0.13), at(&w, 0.26)), (30.0, 20.0, 10.0));
+    assert_eq!(w.ordnance.velocity * w.ordnance.life_span, 200.0);
+}
+
+/// `[ours]` A Cold War gun's attachment that changes bullet velocity keeps
+/// the damage distances; only `falloff` moves them.
+#[test]
+fn cold_war_velocity_mod_keeps_damage_distances() {
+    use crate::loadout::WeaponMods;
+    let mut w = WeaponClass::bf2_rifle();
+    w.cold_war = true;
+    w.ordnance.velocity = 100.0;
+    w.ordnance.bands = vec![DamageBand { from_age: 0.5, damage: 20.0 }];
+    WeaponMods { range: 2.0, ..WeaponMods::NONE }.apply(&mut w);
+    assert_eq!(w.ordnance.velocity, 200.0);
+    assert_eq!(w.ordnance.bands[0].from_age, 0.25); // still 50 m
+    WeaponMods { falloff: 0.8, ..WeaponMods::NONE }.apply(&mut w);
+    assert!((w.ordnance.bands[0].from_age - 0.2).abs() < 1e-6); // 40 m
+}

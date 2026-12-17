@@ -423,6 +423,13 @@ impl SideCatalog {
                 return;
             }
             let i = cat.weapons.len();
+            // A mapped Cold War gun starts with Cold War's ammo.
+            let clips = match role {
+                WeaponRole::Primary | WeaponRole::Secondary => {
+                    super::cw_base::clips_for(w).unwrap_or(clips)
+                }
+                _ => clips,
+            };
             let def = weapon_def(&mut cat.catalog, hand, &w.name, role, i, clips);
             cat.catalog.weapons.push(def);
             cat.labels.push(weapon_label(&w.name));
