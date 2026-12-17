@@ -761,6 +761,53 @@ impl WeaponClass {
         self.extreme_range = self.extreme_range.fmax(self.round_reach());
     }
 
+    /// OURS (the maintainer, 2026-12-16: "the bolts are far too slow [...]
+    /// make them feel more like COD"): a soldier's blaster bolt flies at
+    /// [`super::COD_BOLT_SPEED`] instead of the disc's (160 m/s on every
+    /// BF2 rifle and pistol), its flight time cut to match, so it reaches
+    /// as far, its damage falls off over the same distances and its charge
+    /// points scale alike. Only a bolt slower than that, fired by an
+    /// infantry weapon (`_weap_inf_`) as a plain bolt: rockets, mortars,
+    /// grenades, sticky and thrown rounds, beams and emitters keep the
+    /// disc's flight. The AI leads from the class's own velocity, so bots
+    /// take the same bolts. Our game runs it on every weapon class when it
+    /// builds a round ([`crate::sim::Sim::cod_feel`]); the stock sim never
+    /// does. PROVISIONAL; measure: controller and mouse
+    /// play against strafing soldiers at 20, 50 and 100 m.
+    pub fn cod_bolts(&mut self) {
+        let o = &self.ordnance;
+        let plain = o.kind == super::OrdKind::Other
+            && self.thrown.is_none()
+            && o.sticky.is_none()
+            && o.missile.is_none()
+            && o.beam.is_none()
+            && o.fat_ray.is_none()
+            && self.emitter.is_none()
+            && o.velocity > 0.0
+            && o.velocity < super::COD_BOLT_SPEED;
+        if !plain || !self.name.to_ascii_lowercase().contains("_weap_inf_") {
+            for st in &mut self.stages {
+                st.class.cod_bolts();
+            }
+            return;
+        }
+        let k = super::COD_BOLT_SPEED / self.ordnance.velocity;
+        let o = &mut self.ordnance;
+        o.velocity = super::COD_BOLT_SPEED;
+        o.life_span /= k;
+        if let Some(f) = &mut o.falloff {
+            f.start_time /= k;
+            f.duration /= k;
+        }
+        for knot in &mut o.knots {
+            knot.velocity *= k;
+            knot.life_span /= k;
+        }
+        for st in &mut self.stages {
+            st.class.cod_bolts();
+        }
+    }
+
     /// [`WeaponClass::give_bolt_assist`] gave this weapon its curve.
     fn bolt_assist(&self) -> bool {
         self.assist_full_range > 0.0

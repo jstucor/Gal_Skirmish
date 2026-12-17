@@ -755,6 +755,13 @@ pub struct Sim {
     /// (`crate::recoil`). An INPUT, constant for a round; hashed into the
     /// static digest's `session` group only when set.
     pub blaster_recoil: bool,
+    /// `[ours]` Our game's COD feel (the maintainer, 2026-12-16): a human
+    /// soldier's aim assist is [`crate::aim_assist::apply_cod`] (a milder
+    /// slowdown and a rotational follow, no pull on the trigger), not the
+    /// PS2's. Set with [`Sim::cod_feel`], which also speeds the bolts
+    /// ([`crate::weapon::WeaponClass::cod_bolts`]). An INPUT, constant for a
+    /// round; hashed into the static digest's `session` group only when set.
+    pub cod_assist: bool,
     /// Card HITCH: wall-clock ms the last [`Sim::step`] spent on the AI (the
     /// commander's plan, the turret offers, the team board and every bot's
     /// think) - the windowed game's frame recorder reads it. A measurement
@@ -1089,6 +1096,18 @@ impl MissionAi {
 }
 
 impl Sim {
+    /// `[ours]` Our game's COD feel (the maintainer, 2026-12-16): COD-fast
+    /// blaster bolts on every weapon class
+    /// ([`crate::weapon::WeaponClass::cod_bolts`]) and the COD-style aim
+    /// assist ([`Sim::cod_assist`]). Call once on a round's built sim,
+    /// before the first step.
+    pub fn cod_feel(&mut self) {
+        for w in &mut self.weapon_classes {
+            w.cod_bolts();
+        }
+        self.cod_assist = true;
+    }
+
     /// A space round: Space Assault, or the space one-flag CTF, which today
     /// is the only CTF the battle installs (a ground CTF, once the battle
     /// installs one, stays a ground round: its flag carries at the ground
@@ -1447,6 +1466,7 @@ impl Sim {
             rescue_off: false,
             prone_off: false,
             blaster_recoil: false,
+            cod_assist: false,
             ai_wall_ms: 0.0,
             tick_cost: TickCost::default(),
             bot_census: Default::default(),

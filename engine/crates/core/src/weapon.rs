@@ -119,6 +119,7 @@ pub use dispenser::Dispenser;
 pub use emitter::{BurnClass, EmitterOrdnance, BURN_SLOTS};
 pub use fatray::FatRayClass;
 pub use ordnance::{
+    COD_BOLT_SPEED,
     blast_falloff, DamageDesc, ExplosionClass, Falloff, Health, HealthType, OrdBlend, OrdKind,
     OrdKnot, OrdnanceClass, BOLT_REACH, EXPLOSION_OFFSET, HASH_FALLOFF_DURATION,
     HASH_FALLOFF_END_DAMAGE, HASH_FALLOFF_START, HASH_TEAM_BONUS_SCALE, SHELL_G,

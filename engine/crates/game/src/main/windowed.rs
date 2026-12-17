@@ -2316,6 +2316,8 @@ impl App {
             walk.sim.team_handicap_on = self.profile.settings.team_handicap_on;
             // `[ours]` Blaster recoil is always on in our game (`core::recoil`).
             walk.sim.blaster_recoil = true;
+            // `[ours]` COD-fast bolts and COD-style aim assist (`Sim::cod_feel`).
+            walk.sim.cod_feel();
         }
         println!(
             "loading: event_thread walk_ms={walk_ms:.3} cpu_resources_ms={cpu_ms:.3} \

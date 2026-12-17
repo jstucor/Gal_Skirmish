@@ -1470,3 +1470,42 @@ fn ads_keys_set_the_class_sights() {
     );
     assert_eq!(AdsClass::kind_of(&none), None);
 }
+
+/// OURS (2026-12-16): COD-fast bolts fly at `COD_BOLT_SPEED` and reach as
+/// far as before, their falloff over the same distances; a rocket keeps
+/// its flight, and a weapon that is not a soldier's is left alone.
+#[test]
+fn cod_bolts_fly_faster_and_reach_as_far() {
+    let mut rifle = WeaponClass::bf1_rifle();
+    rifle.name = "rep_weap_inf_rifle".into();
+    rifle.ordnance.falloff = Some(Falloff {
+        start_time: 0.5,
+        duration: 0.5,
+        end_damage: 10.0,
+    });
+    let reach = rifle.ordnance.velocity * rifle.ordnance.life_span;
+    let fall = rifle.ordnance.velocity * 0.5;
+    rifle.cod_bolts();
+    let o = &rifle.ordnance;
+    assert_eq!(o.velocity, COD_BOLT_SPEED);
+    assert!((o.velocity * o.life_span - reach).abs() < 1e-3);
+    let f = o.falloff.as_ref().unwrap();
+    assert!((o.velocity * f.start_time - fall).abs() < 1e-3);
+    assert!((o.velocity * f.duration - fall).abs() < 1e-3);
+    let mut again = rifle.clone();
+    again.cod_bolts();
+    assert_eq!(again, rifle, "a second pass changes nothing");
+
+    let mut rocket = WeaponClass::bf1_rifle();
+    rocket.name = "rep_weap_inf_rocket_launcher".into();
+    rocket.ordnance.kind = OrdKind::Missile;
+    let before = rocket.clone();
+    rocket.cod_bolts();
+    assert_eq!(rocket, before);
+
+    let mut turret = WeaponClass::bf1_rifle();
+    turret.name = "rep_weap_hover_fightertank_cannon".into();
+    let before = turret.clone();
+    turret.cod_bolts();
+    assert_eq!(turret, before);
+}

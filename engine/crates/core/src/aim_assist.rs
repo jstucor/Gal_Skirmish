@@ -317,6 +317,62 @@ pub fn apply(dt: f32, sticks: &mut Sticks, env: &AssistEnv, st: &mut AssistState
     }
 }
 
+/// OURS (the maintainer, 2026-12-16: "the auto aim is far too strong [...]
+/// make [it] feel more like COD"): the sticks slow to this share over a
+/// magnet target, milder than the PS2's [`SLOWDOWN`]. PROVISIONAL;
+/// measure: controller playtest on still and strafing targets.
+pub const COD_SLOWDOWN: f32 = 0.7;
+/// OURS (as [`COD_SLOWDOWN`]): the share of the target's sideways motion,
+/// relative to the shooter's, the aim follows while the player is steering
+/// (rotational assist). PROVISIONAL; measure: as [`COD_SLOWDOWN`].
+pub const COD_ROTATIONAL: f32 = 0.35;
+/// The least stick input (either stick) that counts as steering: with both
+/// sticks at rest the rotational term does nothing, so the assist never
+/// aims for a player who is not aiming.
+pub const COD_STEER_MIN: f32 = 0.1;
+
+/// OURS: the port's aim assist for a soldier, modelled on how Call of
+/// Duty's controller assist is described (public descriptions, no code):
+/// a slowdown over the target and a rotational follow of its motion while
+/// the player steers, and nothing else. No pull toward the target on the
+/// trigger (the PS2's term 2), no snap: the reticle goes only where the
+/// player sends it, a little stickier. The follow fades over the weapon's
+/// `LockOnRange` as the PS2's pull did (when `range_falloff`); the caller's
+/// `intensity` (the profile's slider and the weapon's range curve) scales
+/// both terms. The magnet timer is only run down. Pitch is slowed, never
+/// moved.
+pub fn apply_cod(sticks: &mut Sticks, env: &AssistEnv, st: &mut AssistState, intensity: f32) {
+    st.magnet_timer = 0.0;
+    let intensity = intensity.clamp(0.0, 1.0);
+    let steering = sticks.move_mag.abs().fmax(sticks.yaw.abs().fmax(sticks.pitch.abs()));
+    let slow = 1.0 + (COD_SLOWDOWN - 1.0) * intensity;
+    sticks.yaw *= slow;
+    sticks.pitch *= slow;
+    if steering < COD_STEER_MIN {
+        return;
+    }
+    let r = match env.zoom_factor {
+        Some(z) => env.turn_rate / z,
+        None => env.turn_rate,
+    };
+    let fwd_dist = (env.target_center - env.self_pos).dot(env.aim_fwd);
+    if fwd_dist <= 0.0 {
+        return;
+    }
+    let mut k = COD_ROTATIONAL;
+    let radii = env.target_radius + env.self_radius;
+    let range = env.lock_on_range;
+    if env.range_falloff && radii < fwd_dist && radii < range {
+        k *= (1.0 - (fwd_dist - radii) / (range - radii)).clamp(0.0, 1.0);
+    }
+    let push = (sticks.yaw.abs() / env.look_scale.fmax(1e-3)).fmin(1.0);
+    let w = (1.0 - push).fmax(W_FLOOR);
+    let target_vel = env.lead_vel.unwrap_or(env.target_vel);
+    let track = w * k * (env.self_vel - target_vel).dot(env.lat) / (fwd_dist * r);
+    let cap = speed_cap(env.turn_rate);
+    sticks.yaw += track.clamp(-cap, cap) * intensity;
+}
+
 #[cfg(test)]
 mod tests {
     //! Reference vectors T1-T6 from analysis/re-aim-assist.md §7, hand-computed
@@ -722,5 +778,58 @@ mod tests {
             "raw full: {}",
             s.yaw
         );
+    }
+
+    /// OURS: the COD assist slows the sticks over a target, follows a
+    /// strafing target only while the player steers, and never pulls on
+    /// the trigger.
+    #[test]
+    fn cod_assist_slows_follows_while_steering_and_never_pulls() {
+        let e = AssistEnv {
+            fire_held: true,
+            armed: true,
+            target_vel: Vec3::new(0.0, 0.0, 0.0),
+            ..env()
+        };
+        // Still target, sticks pushed: only the slowdown.
+        let mut sticks = Sticks {
+            move_mag: 0.0,
+            yaw: 0.5,
+            pitch: 0.2,
+        };
+        let mut st = AssistState { magnet_timer: 1.0 };
+        apply_cod(&mut sticks, &e, &mut st, 1.0);
+        assert!((sticks.yaw - 0.5 * COD_SLOWDOWN).abs() < EPS, "{sticks:?}");
+        assert!((sticks.pitch - 0.2 * COD_SLOWDOWN).abs() < EPS);
+        assert_eq!(st.magnet_timer, 0.0);
+        // Hands off the sticks, firing at a runner: nothing moves the aim.
+        let runner = AssistEnv {
+            target_vel: e.lat * 5.0,
+            ..e
+        };
+        let mut idle = Sticks {
+            move_mag: 0.0,
+            yaw: 0.0,
+            pitch: 0.0,
+        };
+        apply_cod(&mut idle, &runner, &mut st, 1.0);
+        assert_eq!(idle.yaw, 0.0);
+        // Steering on the runner: a follow toward its motion, under the cap.
+        let mut steer = Sticks {
+            move_mag: 0.0,
+            yaw: 0.2,
+            pitch: 0.0,
+        };
+        apply_cod(&mut steer, &runner, &mut st, 1.0);
+        assert_ne!(steer.yaw, 0.2 * COD_SLOWDOWN);
+        assert!((steer.yaw - 0.2 * COD_SLOWDOWN).abs() <= speed_cap(runner.turn_rate) + EPS);
+        // Intensity 0: the sticks as they came.
+        let mut off = Sticks {
+            move_mag: 0.0,
+            yaw: 0.2,
+            pitch: 0.1,
+        };
+        apply_cod(&mut off, &runner, &mut st, 0.0);
+        assert_eq!((off.yaw, off.pitch), (0.2, 0.1));
     }
 }
