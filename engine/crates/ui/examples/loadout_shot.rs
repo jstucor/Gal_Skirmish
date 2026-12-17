@@ -3,7 +3,7 @@
 //!     cargo run -p ui --example loadout_shot -- [OUT_DIR] [WIDTH] [HEIGHT]
 //!
 //! Writes `loadout.png`, `gunsmith.png`, `gunsmith_scrolled.png` and
-//! `gunsmith_empty.png` (the sample Breacher, `ui::loadout::sample`). Without a bake the menu face is not installed,
+//! `gunsmith_long.png` (8 effects, five fitted) and `gunsmith_empty.png` (the sample Breacher, `ui::loadout::sample`). Without a bake the menu face is not installed,
 //! so egui's own face stands in at the same sizes (`typography::egui_font`);
 //! in the game the screen draws in the shell's BF2 font.
 
@@ -66,6 +66,28 @@ fn main() {
             smith(&|g| {
                 g.cursor = 11;
                 g.note = "5 attachments max - remove one first".into();
+            }),
+        ),
+        (
+            "gunsmith_long",
+            smith(&|g| {
+                g.options[g.cursor].effects = [
+                    ("Zoom 3x", true),
+                    ("+7% Vertical recoil control", true),
+                    ("+5% Accuracy", true),
+                    ("+9% Horizontal recoil control", true),
+                    ("-12% Aim down sight speed", false),
+                    ("-6% Aim walking speed", false),
+                    ("-4% Sprint to fire speed", false),
+                    ("-3% Movement speed", false),
+                ]
+                .iter()
+                .map(|(e, b)| (e.to_string(), *b))
+                .collect();
+                // The cap is five attachments.
+                for (i, s) in g.slots.iter_mut().enumerate() {
+                    s.equipped = (i != 2 && i != 4 && i != 6).then(|| format!("Fitted Part {i}"));
+                }
             }),
         ),
         (

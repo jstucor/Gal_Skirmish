@@ -567,6 +567,8 @@ fn bar(p: &Painter, f: &Frame, x: f32, y: f32, w: f32, s: &Stat) {
 }
 
 fn stats(p: &Painter, ctx: &egui::Context, f: &Frame, x: f32, mut y: f32, w: f32, list: &[Stat]) {
+    // The values own the right-hand end of `w`, aligned there; the panel is
+    // wide enough that no label reaches it.
     for s in list {
         text(
             p,
@@ -771,6 +773,7 @@ fn effect_tags(
     (x, mut y): (f32, f32),
     right: f32,
     effects: &[(String, bool)],
+    pitch: f32,
 ) -> f32 {
     let mut ex = x;
     for (e, good) in effects {
@@ -787,12 +790,12 @@ fn effect_tags(
         }) / f.ppu;
         if ex > x && ex + width > right {
             ex = x;
-            y += 13.0;
+            y += pitch;
         }
         text(p, ctx, f.at(ex, y), Align2::LEFT_TOP, &TAG, t, e);
         ex += width + 8.0;
     }
-    y + 13.0
+    y + pitch
 }
 
 /// One tile of the loadout page: its label, its pick in `name_style`, its
@@ -850,7 +853,7 @@ fn tile(
         &row.name,
     );
     if !row.effects.is_empty() {
-        effect_tags(p, ctx, f, (x + pad, y + 46.0), x + w - pad, &row.effects);
+        effect_tags(p, ctx, f, (x + pad, y + 46.0), x + w - pad, &row.effects, 13.0);
     }
     if let Some((n, cap)) = row.attachments {
         for k in 0..cap {
@@ -1139,7 +1142,7 @@ fn draw_gunsmith_page(
 
     // The weapon with one dot per category: lit for the current slot,
     // filled when something is fitted.
-    let rw = 150.0;
+    let rw = 170.0;
     let right_x = f.w - 20.0 - rw;
     let cx0 = x + w + 16.0;
     let cx1 = right_x - 12.0;
@@ -1173,7 +1176,8 @@ fn draw_gunsmith_page(
     }
 
     // The highlighted option's every effect, under the weapon.
-    let dy = gy + gw * 0.3 + 12.0;
+    let dy = gy + gw * 0.3 + 6.0;
+    let mut effects_end = dy;
     if let Some(o) = g.options.get(g.cursor) {
         text(
             p,
@@ -1184,7 +1188,9 @@ fn draw_gunsmith_page(
             tint::BODY,
             &o.name,
         );
-        effect_tags(p, ctx, f, (cx0, dy + 22.0), cx1, &o.effects);
+        // A long list packs its lines closer so the fitted list still fits.
+        let pitch = if o.effects.len() > 5 { 11.5 } else { 13.0 };
+        effects_end = effect_tags(p, ctx, f, (cx0, dy + 24.0), cx1, &o.effects, pitch);
     }
 
     // What is fitted, one line per attachment, along the bottom.
@@ -1193,7 +1199,43 @@ fn draw_gunsmith_page(
         .iter()
         .filter_map(|s| s.equipped.as_deref().map(|e| (s.name.as_str(), e)))
         .collect();
-    let fy = f.h - 68.0 - 16.0 * fitted.len().max(1) as f32;
+    // Below the effects, never over them: the list sits at the bottom when
+    // there is room, otherwise right under the effects, its lines packed
+    // closer and its category tags shortened.
+    let n = fitted.len().max(1) as f32;
+    let floor = f.h - if g.note.is_empty() { 46.0 } else { 58.0 };
+    let top_free = effects_end + 6.0;
+    let pitch = ((floor - top_free) / n).clamp(10.5, 16.0);
+    let measure = |s: &str| {
+        let font = egui_font(ctx, &LIST);
+        ctx.fonts_mut(|fo| {
+            fo.layout_no_wrap(LIST.case.apply(s).into_owned(), font, egui_color(tint::BODY))
+                .size()
+                .x
+        }) / f.ppu
+    };
+    // The whole category name when it and the widest name fit between the
+    // weapon column and the stats; a three-letter tag when they do not.
+    let widest = |f: &dyn Fn(&str) -> f32, pick: usize| {
+        fitted
+            .iter()
+            .map(|e| f(if pick == 0 { e.0 } else { e.1 }))
+            .fold(0.0_f32, f32::max)
+    };
+    let full = widest(&measure, 0) + 10.0 + widest(&measure, 1) <= cx1 - cx0;
+    let tag = |c: &str| -> String {
+        if full {
+            c.to_owned()
+        } else {
+            c.chars().take(3).collect()
+        }
+    };
+    let col = fitted
+        .iter()
+        .map(|(c, _)| measure(&tag(c)))
+        .fold(0.0_f32, f32::max)
+        + 10.0;
+    let fy = (floor - pitch * n).max(top_free);
     if fitted.is_empty() {
         text(
             p,
@@ -1205,9 +1247,10 @@ fn draw_gunsmith_page(
             "Nothing Fitted",
         );
     }
-    for (i, (_cat, name)) in fitted.iter().enumerate() {
-        let ly = fy + 16.0 * i as f32;
-        text(p, ctx, f.at(cx0, ly), Align2::LEFT_TOP, &LIST, tint::BODY, name);
+    for (i, (cat, name)) in fitted.iter().enumerate() {
+        let ly = fy + pitch * i as f32;
+        text(p, ctx, f.at(cx0, ly), Align2::LEFT_TOP, &LIST, tint::LOADOUT_DIM, &tag(cat));
+        text(p, ctx, f.at(cx0 + col, ly), Align2::LEFT_TOP, &LIST, tint::BODY, name);
     }
 
     // Stats.
@@ -1338,7 +1381,7 @@ fn draw_picker_page(p: &Painter, ctx: &egui::Context, f: &Frame, m: &LoadoutScre
                 tint::BODY,
                 &o.name,
             );
-            effect_tags(p, ctx, f, (px0, ny + 30.0), px1, &o.effects);
+            effect_tags(p, ctx, f, (px0, ny + 30.0), px1, &o.effects, 13.0);
         }
     }
     if !k.stats.is_empty() {
@@ -1524,7 +1567,7 @@ pub fn sample(gunsmith: bool) -> LoadoutScreen {
         m.gunsmith = Some(sample_gunsmith());
         m.prompts = vec![
             ("A".into(), "Equip".into()),
-            ("LB".into(), "Change Slot".into()),
+            ("LB/RB".into(), "Change Slot".into()),
             ("X".into(), "Remove".into()),
             ("B".into(), "Back To Loadout".into()),
         ];
