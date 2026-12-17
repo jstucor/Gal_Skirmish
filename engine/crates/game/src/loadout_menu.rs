@@ -610,7 +610,7 @@ impl LoadoutMenu {
             m.gunsmith = self.gunsmith_model(s);
             m.prompts = vec![
                 ("A".into(), "Equip".into()),
-                ("LB".into(), "Change Slot".into()),
+                ("LB/RB".into(), "Change Slot".into()),
                 ("X".into(), "Remove".into()),
                 ("B".into(), "Back To Loadout".into()),
             ];
