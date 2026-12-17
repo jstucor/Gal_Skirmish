@@ -125,6 +125,12 @@ Decisions (Jacob, 2026-12-17):
   gunsmith ignore it.
 - Where sources disagree (TEC-9, Type 63, DMR 14, CARV.2, FARA 83, AUG),
   the wiki wins for now. TrueGameData may be brought in later to validate.
+- Optics change zoom only, as Cold War's own gunsmith shows no other optic
+  stat. TrueGameData has no export, and no public source has optic
+  penalties, recoil patterns, sway or flinch.
+- Recoil, sway and flinch: each gun's base value is tuned by feel in
+  playtest (no public Cold War data); attachments scale it by the wiki's
+  exact percentages.
 
 Still missing (left null, nothing guessed):
 
