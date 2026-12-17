@@ -22,6 +22,14 @@ pub const HASH_FALLOFF_DURATION: u32 = 0xEE08_D1BA;
 pub const HASH_FALLOFF_END_DAMAGE: u32 = 0x955F_71E9;
 pub const HASH_TEAM_BONUS_SCALE: u32 = 0x9748_1656;
 
+/// One step of [`OrdnanceClass::bands`]: the damage a round deals once it
+/// has flown `from_age` seconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DamageBand {
+    pub from_age: f32,
+    pub damage: f32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrdnanceClass {
     /// `[ours]` Deals Cold War damage ([`super::WeaponClass::cold_war`]).
@@ -36,6 +44,13 @@ pub struct OrdnanceClass {
     pub scales: [f32; 7],
     pub shield_scale: f32,
     pub falloff: Option<Falloff>,
+    /// `[ours]` Cold War's damage bands: past each entry's `from_age` the
+    /// round deals that entry's damage, a step (not a ramp). Ascending by
+    /// age; empty for every BF2 round, which has [`OrdnanceClass::falloff`]
+    /// instead. When set, it replaces the falloff. Set by
+    /// `game::roster::cw_base`, which converts the gun's distances to flight
+    /// times at its bullet velocity.
+    pub bands: Vec<DamageBand>,
     /// BF2 +0x40: extra fraction when the attacker's team holds the bonus.
     pub team_bonus_scale: f32,
     /// Sound property names (SOUND/<planet>.LVL snd_ scripts).
@@ -123,6 +138,7 @@ impl Default for OrdnanceClass {
             scales: [1.0; 7],
             shield_scale: 1.0,
             falloff: None,
+            bands: Vec::new(),
             team_bonus_scale: 0.0,
             ordnance_sound: None,
             collision_sound: None,
@@ -267,7 +283,14 @@ impl OrdnanceClass {
     pub fn damage_desc_charged(&self, age: f32, team_bonus: bool, charge: f32) -> DamageDesc {
         let blend = self.charged(charge);
         let mut damage = blend.damage;
-        if let Some(f) = self.falloff {
+        if !self.bands.is_empty() {
+            // Cold War's steps: the last band the round has reached.
+            for b in &self.bands {
+                if age >= b.from_age {
+                    damage = b.damage;
+                }
+            }
+        } else if let Some(f) = self.falloff {
             let t = age - f.start_time;
             if t > 0.0 {
                 let frac = if f.duration > 0.0 {

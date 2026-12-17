@@ -1,5 +1,5 @@
 {
- "_about": "Cold War gun -> Star Wars blaster, from docs/weapon-map.md. 'class' is the BF2 stock weapon class name where the map gives one (Stock rows); null for New and Our mod rows, which the table keys by 'sw'. Not used: Ballistic Knife, Nail Gun, Tranquilizer Gun, Bow, Death Machine (no data).",
+ "_about": "Cold War gun -> Star Wars blaster, from docs/weapon-map.md. 'class' is the BF2 stock weapon class name where the map gives one (Stock rows); null for New and Our mod rows, which the table keys by 'sw'. 'keep_bf2' marks launchers and specials, which stay BF2 (no base stats). Not used: Ballistic Knife, Nail Gun, Tranquilizer Gun, Bow, Death Machine (no data).",
  "weapons": [
   {
    "cw": "XM4",
@@ -281,25 +281,29 @@
    "cw": "Cigma 2",
    "sw": "PLX rocket launcher",
    "faction": "rep",
-   "class": "rep_weap_inf_rocket_launcher"
+   "class": "rep_weap_inf_rocket_launcher",
+   "keep_bf2": true
   },
   {
    "cw": "RPG-7",
    "sw": "E-60R missile launcher",
    "faction": "cis",
-   "class": "cis_weap_inf_rocket_launcher"
+   "class": "cis_weap_inf_rocket_launcher",
+   "keep_bf2": true
   },
   {
    "cw": "M79",
    "sw": "Wookiee grenade launcher",
    "faction": "all",
-   "class": "all_weap_inf_mortar_launcher"
+   "class": "all_weap_inf_mortar_launcher",
+   "keep_bf2": true
   },
   {
    "cw": "R1 Shadowhunter",
    "sw": "Bowcaster",
    "faction": "all",
-   "class": "all_weap_inf_bowcaster"
+   "class": "all_weap_inf_bowcaster",
+   "keep_bf2": true
   }
  ]
 }

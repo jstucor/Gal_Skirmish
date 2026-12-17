@@ -103,6 +103,7 @@ impl WeaponClass {
     pub fn bf1_rifle() -> Self {
         Self {
             cold_war: false,
+            head_scale: None,
             name: "all_weap_inf_rifle".into(),
             rounds_per_clip: 50,
             ammo_per_shot: 1,
@@ -171,6 +172,7 @@ impl WeaponClass {
                 scales: [1.0, 1.0, 1.0, 0.0, 0.1, 0.1, 0.1],
                 shield_scale: 1.0,
                 falloff: None,
+                bands: Vec::new(),
                 team_bonus_scale: 0.0,
                 ordnance_sound: Some("com_weap_inf_ord_hum_sm".into()),
                 collision_sound: Some("imp_weap_ord_exp".into()),
@@ -273,6 +275,7 @@ impl WeaponClass {
                 max_damage: 80.0,
                 scales: [1.0, 1.0, 1.0, 0.1, 0.1, 0.1, 0.1],
                 shield_scale: 1.0,
+                bands: Vec::new(),
                 falloff: Some(Falloff {
                     start_time: 0.4,
                     duration: 0.2,
@@ -787,27 +790,45 @@ impl WeaponClass {
             && o.fat_ray.is_none()
             && self.emitter.is_none()
             && o.velocity > 0.0
-            && o.velocity < super::COD_BOLT_SPEED;
+            && o.velocity < super::COD_BOLT_SPEED
+            // A Cold War base gun flies at its own velocity, set once.
+            && !self.cold_war;
         if !plain || !self.name.to_ascii_lowercase().contains("_weap_inf_") {
             for st in &mut self.stages {
                 st.class.cod_bolts();
             }
             return;
         }
-        let k = super::COD_BOLT_SPEED / self.ordnance.velocity;
+        self.set_bolt_speed(super::COD_BOLT_SPEED);
+        for st in &mut self.stages {
+            st.class.cod_bolts();
+        }
+    }
+
+    /// `[ours]` Fly this weapon's bolt at `speed` m/s, its flight time scaled
+    /// to match so it reaches as far and its damage steps and falloff sit at
+    /// the same distances ([`WeaponClass::cod_bolts`] and the Cold War base
+    /// guns, `game::roster::cw_base`). A weapon with no bolt speed, or a
+    /// `speed` that is not positive, is left alone. Charge stages are not
+    /// touched.
+    pub fn set_bolt_speed(&mut self, speed: f32) {
         let o = &mut self.ordnance;
-        o.velocity = super::COD_BOLT_SPEED;
+        if o.velocity <= 0.0 || speed <= 0.0 {
+            return;
+        }
+        let k = speed / o.velocity;
+        o.velocity = speed;
         o.life_span /= k;
         if let Some(f) = &mut o.falloff {
             f.start_time /= k;
             f.duration /= k;
         }
+        for b in &mut o.bands {
+            b.from_age /= k;
+        }
         for knot in &mut o.knots {
             knot.velocity *= k;
             knot.life_span /= k;
-        }
-        for st in &mut self.stages {
-            st.class.cod_bolts();
         }
     }
 

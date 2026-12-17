@@ -2319,6 +2319,8 @@ impl App {
             // `[ours]` COD-fast bolts and COD-style aim assist (`Sim::cod_feel`).
             walk.sim.cod_feel();
             walk.sim.cold_war_health();
+            // `[ours]` The Cold War base guns (`roster::cw_base`).
+            game::roster::cw_base::apply_cold_war_guns(&mut walk.sim);
         }
         println!(
             "loading: event_thread walk_ms={walk_ms:.3} cpu_resources_ms={cpu_ms:.3} \

@@ -197,7 +197,7 @@ impl Sim {
                 reach = t;
                 hit = Some(Target::Unit(*h));
                 mult = if zone == crate::unit::HitZone::Head {
-                    HEADSHOT_SCALE
+                    classes[b.weapon_class].head_scale.unwrap_or(HEADSHOT_SCALE)
                 } else {
                     1.0
                 };

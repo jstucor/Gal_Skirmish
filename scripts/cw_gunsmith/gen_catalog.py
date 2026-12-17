@@ -20,6 +20,15 @@ Effect mapping (signed Cold War percent X on the wiki):
   muzzle_flash_concealment >= 100 -> no_flash (less: extra FlashConcealment)
   every other combat stat -> extra (Stat, X); Zombies-only and melee keys are skipped.
 The unlock level is ignored. Standard library only.
+
+Base stats: each mapped gun also gets a `CwBase` record (CwWeapon::base) with its
+final-patch base numbers: damage per range band (band i holds until band_end_m[i]
+metres, the next band beyond; only as many bands as the data has range boundaries
+for), headshot multiplier, RPM, magazine, reserve rounds, reload seconds, bullet
+velocity, ADS and sprint-to-fire milliseconds (the last two are stored for later
+sim work). A value no source has is None, never guessed. `source` says which
+values came from the sheet (the wiki wins where it has the value). Rows of
+weapon_map.json flagged "keep_bf2" (launchers and specials) get no record.
 """
 import argparse
 import json
@@ -90,12 +99,38 @@ pub struct CwAttachment {{
     pub mods: WeaponMods,
 }}
 
+/// One gun's base numbers, final-patch multiplayer. `None`: no source has
+/// it, so the BF2 value stays.
+#[derive(Clone, Copy, Debug)]
+pub struct CwBase {{
+    /// Damage per range band, near to far.
+    pub damage: &'static [f32],
+    /// Metres where band `i` ends and band `i + 1` starts
+    /// (`damage.len() - 1` entries at most; fewer where the data has fewer).
+    pub band_end_m: &'static [f32],
+    /// Headshot damage multiplier.
+    pub head_mult: Option<f32>,
+    pub rpm: Option<f32>,
+    pub magazine: Option<u32>,
+    /// Reserve rounds at spawn (beside the loaded magazine).
+    pub reserve: Option<u32>,
+    pub reload_s: Option<f32>,
+    pub velocity_ms: Option<f32>,
+    /// Stored for the later ADS and sprint-to-fire sim work.
+    pub ads_ms: Option<u32>,
+    pub sprint_to_fire_ms: Option<u32>,
+    /// Where the numbers came from (the wiki wins over the sheet).
+    pub source: &'static str,
+}}
+
 /// One gun's gunsmith. `key` is the BF2 weapon class name where the weapon
 /// map gives one, else the blaster's Star Wars name.
 #[derive(Clone, Copy, Debug)]
 pub struct CwWeapon {{
     pub key: &'static str,
     pub name: &'static str,
+    /// `None` for a launcher or special that stays BF2.
+    pub base: Option<CwBase>,
     pub attachments: &'static [CwAttachment],
 }}
 
@@ -143,7 +178,14 @@ def ammo(base):
     if m:
         return int(m.group(1)), int(m.group(2))
     m = re.search(r"(\d+)", base.get("magazine") or "")
-    return (int(m.group(1)) if m else None), None
+    mag = int(m.group(1)) if m else None
+    # The sheet's start ammo is the TOTAL, loaded magazine included (QBZ-83 90,
+    # AUG 90, DMR 14 60: 30+60, 30+60, 20+40; M82 20 = 5+15 like the wiki's
+    # Pelington 703): reserve = total - magazine.
+    total = base.get("start_ammo")
+    if mag is not None and isinstance(total, (int, float)) and total > mag:
+        return mag, int(total) - mag
+    return mag, None
 
 
 def fold(effects):
@@ -214,6 +256,68 @@ def rs(s):
     return json.dumps(s, ensure_ascii=False)
 
 
+def first_float(text):
+    import re
+    m = re.search(r"(\d+(?:\.\d+)?)", text or "")
+    return float(m.group(1)) if m else None
+
+
+def opt(v, fmt=lambda x: str(x)):
+    return "None" if v is None else f"Some({fmt(v)})"
+
+
+def base_record(gun, problems, name):
+    """The CwBase literal for a gun, or None if it has no damage at all."""
+    b = gun["base"]
+    src = b.get("base_sources", {})
+    sheet = lambda k: str(src.get(k, "")).startswith("sheet")
+    bands = [float(x) for x in b.get("damage_bands") or []]
+    if not bands:
+        problems.append(f"{name}: no damage in any source, base record left empty")
+        return None
+    rng = b.get("range_m") or {}
+    ends = [float(rng[k]) for k in ("r2", "r3", "r4", "r5") if rng.get(k) is not None]
+    need = len(bands) - 1
+    if len(ends) < need:
+        problems.append(f"{name}: {len(bands)} damage bands but {len(ends)} range boundaries; "
+                        "the far bands are dropped")
+        bands = bands[:len(ends) + 1]
+        need = len(ends)
+    ends = ends[:need]
+    mult = b.get("headshot_mult")
+    mult_sheet = mult is not None
+    if mult is None:
+        mult = first_float(b.get("mult", "").split(":")[-1]) if b.get("mult") else None
+    mag, reserve = ammo(b)
+    ammo_sheet = reserve is not None and not b.get("startammo")
+    wiki_reload = first_float(b.get("reload")) if b.get("reload") else None
+    reload_s = wiki_reload if wiki_reload is not None else b.get("reload_in_game_s")
+    reload_sheet = wiki_reload is None and reload_s is not None
+    vel, ads, stf = b.get("bullet_velocity_ms"), b.get("ads_time_ms"), b.get("sprint_to_fire_ms")
+    from_sheet = [n for n, on in [
+        ("damage", sheet("damage_bands")), ("band distances", need > 0 and sheet("range_m")),
+        ("headshot multiplier", mult_sheet and sheet("headshot_mult")),
+        ("rpm", sheet("rof_rpm")), ("reload", reload_sheet),
+        ("reserve (start ammo read as a total)", ammo_sheet),
+        ("velocity", sheet("bullet_velocity_ms")), ("ads", sheet("ads_time_ms")),
+        ("sprint-to-fire", sheet("sprint_to_fire_ms"))] if on]
+    source = "wiki"
+    if from_sheet:
+        source += "; sheet (patched to 2021-08-12): " + ", ".join(from_sheet)
+    rpm = b.get("rof_rpm")
+    f = [("damage", "&[" + ", ".join(fnum(x) for x in bands) + "]"),
+         ("band_end_m", "&[" + ", ".join(fnum(x) for x in ends) + "]"),
+         ("head_mult", opt(mult, fnum)), ("rpm", opt(rpm, fnum)), ("magazine", opt(mag)),
+         ("reserve", opt(reserve)), ("reload_s", opt(reload_s, fnum)),
+         ("velocity_ms", opt(vel, fnum)), ("ads_ms", opt(ads, lambda x: str(int(x)))),
+         ("sprint_to_fire_ms", opt(stf, lambda x: str(int(x)))), ("source", rs(source))]
+    for k, v in [("headshot multiplier", mult), ("rpm", rpm), ("magazine", mag),
+                 ("velocity", vel), ("reload", reload_s)]:
+        if v is None:
+            problems.append(f"{name}: no {k} in any source (BF2 value kept)")
+    return "Some(CwBase { " + ", ".join(f"{k}: {v}" for k, v in f) + " })"
+
+
 def generate(data, names, wmap):
     problems, blocks, table = [], [], []
     for row in wmap["weapons"]:
@@ -230,7 +334,9 @@ def generate(data, names, wmap):
                              f"{mods(att, cat, gun['base'], problems, row['cw'])}),")
         blocks.append(f"// {row['cw']} (Cold War) as {row['sw']}\n#[rustfmt::skip]\n"
                       f"static {ident}: &[CwAttachment] = &[\n" + "\n".join(lines) + "\n];\n")
-        table.append(f"    CwWeapon {{ key: {rs(key)}, name: {rs(row['sw'])}, attachments: {ident} }},")
+        base = "None" if row.get("keep_bf2") else base_record(gun, problems, row["cw"])
+        table.append(f"    CwWeapon {{ key: {rs(key)}, name: {rs(row['sw'])}, base: {base}, "
+                     f"attachments: {ident} }},")
     nostart = sorted(r["cw"] for r in wmap["weapons"] if ammo(data[r["cw"]]["base"])[1] is None)
     notes = ("//!\n//! No start ammo in any source (so `clips` is 0 on their max-starting-ammo\n"
              "//! attachments): " + ", ".join(nostart) + ".\n")

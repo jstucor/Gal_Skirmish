@@ -190,10 +190,72 @@ supports.
 
 1. Pull and parse the wiki data on the laptop (above).
 2. Base guns: set each blaster's damage, fire rate, magazine and ranges
-   from its Cold War gun.
+   from its Cold War gun. **Done**: see "Base guns" below.
 3. Catalog: generate the loadout catalog from `cw_gunsmith.json`, with all
    attachments per gun and Star Wars names.
 4. Sim features, one branch each: recoil, ADS time, sprint-to-fire, sway,
    flinch.
 5. Gunsmith UI: 8 categories instead of 5, attachments per category in a
    scrolling list.
+
+## Base guns (step 2)
+
+`gen_catalog.py` now also writes, per mapped gun, a `CwBase` record in
+`cw_table.rs` (`CwWeapon::base`): damage per range band with the band
+distances in metres, headshot multiplier, RPM, magazine, reserve rounds,
+reload seconds, bullet velocity, ADS ms and sprint-to-fire ms, and a
+`source` string (the wiki wins; the sheet fills the rest and is named).
+A value no source has is `None` and the BF2 value stays. Rows flagged
+`keep_bf2` in `weapon_map.json` (Cigma 2, RPG-7, M79, R1 Shadowhunter:
+launchers and specials) get no record.
+
+`game::roster::cw_base::apply_cold_war_guns(sim)` is a setup pass, run once
+per round (never per tick) right after `cod_feel()` and `cold_war_health()`
+at both call sites, and once earlier in `main/battle.rs` before the
+loadout classes are installed, so the attachment clones that the loadout
+builder makes are built from the adjusted class and carry the base numbers.
+Every value it sets is absolute, so the second run changes nothing.
+Which stock classes take a base: the class name must be a mapped key, and
+the weapon a plain infantry bolt (not a beam, emitter, fat ray, charge,
+thrown or launched round).
+
+What the pass sets:
+
+| Cold War | Sim |
+|---|---|
+| Damage bands | `max_damage` = near band; `OrdnanceClass::bands` steps at `distance / velocity` flight time (new; the BF2 falloff is a ramp, Cold War's is a step). The BF2 falloff is dropped. Person and droid damage scales set to 1 so a soldier takes the exact number against 150 health; vehicle and building scales stay BF2. `set_cold_war(true)` stops the BF2 health rescale. |
+| Bullet velocity | `WeaponClass::set_bolt_speed`: exact, overriding the 640 m/s COD feel; the bolt keeps its reach and the band distances keep their metres. A gun with no velocity (the Sonic blaster) keeps the COD feel's 640 m/s. |
+| RPM | `shot_delay`, so one salvo cycle takes `rounds * 60 / rpm`. The BF2 trigger mode (auto, semi, bolt) stays. |
+| Magazine, reload | `rounds_per_clip`, `reload_time`. A BF2 heat weapon (pistols) loses its heat so the magazine is its limit. |
+| Starting ammo | one loaded magazine + `reserve / magazine` clips, in the classes' `total_clips` and slots and the loadout catalog's default. |
+| Headshot multiplier | new `WeaponClass::head_scale` (BF2 was a flat x3 for every gun); Cold War's is x1.4 where a source has it. Guns without one (snipers, shotguns) keep BF2's x3. |
+| Attachments | `WeaponMods::apply` shifts a Cold War gun's band times back by a velocity factor, so a velocity attachment changes speed only; effective damage range (`falloff`) moves the band distances. |
+| ADS, sprint-to-fire | stored in the record, not read by the sim yet. |
+
+Shotguns: the sheet's damage (Hauer 77 159, Gallo SA12 118, Ironhide 160)
+is the total of one shot's pellets (a one-shot kill at 150 health), so each
+of the BF2 class's `ShotsPerSalvo` pellets deals its share and a full hit
+adds up to the Cold War number. Their distance bands are single (no far
+damage in any source), so they deal flat damage.
+
+Sheet start ammo is read as the total including the loaded magazine
+(QBZ-83 90, AUG 90, DMR 14 60, M82 20: all whole numbers of magazines,
+matching the wiki's `30+60` and `5+15` shapes), so reserve = total -
+magazine; the `source` says so. This also gives their `max_starting_ammo`
+attachments real clip counts.
+
+Still BF2, and why:
+
+- Launchers and specials (PLX, E-60R, Wookiee grenade launcher, Bowcaster):
+  gear stays BF2 by rule.
+- The Sonic blaster (Marshal): its BF2 damage is a fat-ray secondary, not a
+  bolt, so the base is skipped for now.
+- Guns with no data stay BF2 for that value only: headshot multiplier for
+  snipers, shotguns and Marshal; velocity for Marshal, TEC-9, UGR; the base
+  magazine and damage of any gun the sources lack.
+- Flat damage where only one band is known, even where a range exists (Krig
+  6, FFAR 1, AMP63, the shotguns): never invented.
+- The new-blaster rows (class `null`) carry the record but have no BF2 class
+  to apply it to yet; they take it when they are made.
+- Burst fire: none of the mapped BF2 classes is a burst gun (the burst
+  guns are all new blasters).
