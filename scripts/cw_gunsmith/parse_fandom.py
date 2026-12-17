@@ -253,6 +253,12 @@ def main():
                 atts[cat].append({"name": shown, "unlock": unlock, "effects": effects})
         guns[gun] = {"base": parse_weapon_base(body), "attachments": atts}
 
+    extra_stats = {}
+    if (data / "extra").is_dir():  # non-wiki sources, see merge_extra.py
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        import merge_extra
+        extra_stats = merge_extra.merge(guns, data, raw, cold_war_text, problems)
+
     out = data / "cw_gunsmith.json"
     out.write_text(json.dumps(guns, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"{len(guns)} weapons -> {out}")
@@ -260,6 +266,7 @@ def main():
         for gun, g in sorted(guns.items()):
             counts = " ".join(f"{c[:3]}={len(g['attachments'][c])}" for c in CATEGORIES)
             print(f"{gun:22} {sum(len(v) for v in g['attachments'].values()):3} {counts} base={'y' if g['base'] else 'n'}")
+        print("merged from other sources:", dict(extra_stats))
         print("\n".join(problems))
 
 

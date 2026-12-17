@@ -90,17 +90,55 @@ attachment.
 and magazine names above are corrected to the wiki. Checks pass: XM4 has
 54 attachments (12/6/6/6/6/6/6/6), and both Agency Suppressor rows match.
 
-Gaps the wiki leaves (filled from the other sources, not guessed):
+### Second pull: other sources (`fetch_extra.py`, merged by `merge_extra.py`)
 
-- Optics: the wiki has no stats or unlock levels for them (zoom, ADS time).
-- Base stats: the infobox lacks damage or fire rate for M16, RPD,
-  LW3 Tundra, Hauer 77, Gallo SA12, 1911, Diamatti, Magnum and the
-  launchers and specials. Reload, ADS and sprint-to-fire are often missing.
-- About 50 attachment rows have blank unlock levels, plus a handful of
-  missing rows (listed by `--report`). UGR shows 1 magazine; Marshal 6
-  attachments in all.
-- FFAR 1 SFOD Speedgrip has two rows (+15% / +12% horizontal recoil);
-  the parser takes the first.
+`fetch_extra.py` saves raw pages to `~/cw_gunsmith_data/extra/`;
+`parse_fandom.py` then merges them. The wiki wins when it has a value;
+every filled value records its source (`sources` on an attachment,
+`base_sources` on a gun's base) and a date flag.
+
+| Source | Result |
+|---|---|
+| XclusiveAce's sheet (Google Sheet CSV export) | **Worked.** Per-gun damage tiers, range bands, RPM, bullet velocity, mag and start ammo, move and ADS move speed, ADS time, sprint-to-fire, reload (full and "add"), hip spread, headshot multiplier. Its patch log runs to 2021-08-12, so values are tagged "patched to 2021-08-12"; Season 5-6 changes after that are unchecked. |
+| GameWith per-weapon pages (30 guns) | **Worked.** Unlock levels (incl. all optics) and attachment effects. Launch-era effects (e.g. Agency Suppressor -33% range) so they are used only where the wiki is blank, tagged `launch_era`. |
+| Wiki optic pages | In-game descriptions give each optic's zoom (1.25x to 4x, SUSAT 2-4x, thermal 2.3x). |
+| MP1st, games-guides.com | Fetched; copies of the sheet (MP1st is launch-era and incomplete), nothing new. |
+| tracker.gg, truegamedata.com | Blocked (403). Not retried. |
+
+Filled: 469 optic zooms, 323 unlock levels, 3 effect lists, base stats
+for 46 of the 54 weapons (394 values, all the guns the wiki lacked: M16,
+RPD, LW3 Tundra, Hauer 77, Gallo SA12, 1911, Diamatti, Magnum, Milano 821,
+Swiss K31, Pelington, M82, ZRG, Streetsweeper). Spot checks that agree in
+two sources: XM4 722 RPM and damage 30-28 (wiki and sheet), Stoner 63
+damage 38 and 722 RPM, XM4 and Stoner Agency Suppressor (wiki's final-patch
+-22%/-15% and -30%/-25%, not GameWith's launch -33%/-30%).
+
+Where the wiki and sheet disagree the wiki is kept and `--report` prints
+CONFLICT: TEC-9 (451 vs 652 RPM, 50 vs 41), Type 63 (327 vs 361 RPM),
+DMR 14 (361 vs 400), CARV.2 (540 vs 909, burst-rate), FARA 83 and AUG
+damage. Check these two against patch notes before use.
+
+Still missing (left null, nothing guessed):
+
+- Optic effects (ADS time penalty and the like): no source has them
+  (wiki and GameWith show none; tracker.gg and TrueGameData blocked).
+- About 219 unlock levels, nearly all optics and rows of guns GameWith
+  has no page for (C58, EM2, FARA 83, Grav, Vargo 52, OTs 9, LAPA, LC10,
+  PPSh-41, TEC-9, UGR, CARV.2, MG 82, Swiss K31, ZRG, Marshal, AMP63, ...).
+- Effects of 13 attachments the wiki has no table row for: C58 and EM2
+  Ultralight barrels, FFAR 1 / QBZ-83 / Pelington Duster Stock, LAPA
+  Salvo 45, CARV.2 Match Grade and Duster Pad, MG 82 Division, SOR Cut
+  Down and Match Grade, Pelington Raider Stock, AMP63 Chrome Lined (the
+  1911 Takedown is filled).
+- Base stats still null: UGR, TEC-9 (no ADS, move, range data), EM2,
+  Marshal, R1 Shadowhunter, Streetsweeper sprint-to-fire, headshot
+  multiplier for snipers and shotguns (one-shot damage), Cigma 2, RPG-7,
+  M79, Bow, Ballistic Knife, Tranquilizer Gun (specials and launchers: no
+  stat in any source).
+- Marshal (6 attachments) and UGR (1 magazine) are as the wiki lists them.
+- FFAR 1 SFOD Speedgrip has two rows (+15% / +12%); the parser takes the
+  first.
+- Season 5-6 patches after 2021-08-12 are not applied to sheet values.
 
 ## Blaster names
 
