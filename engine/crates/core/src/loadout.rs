@@ -75,6 +75,17 @@ pub enum Stat {
     EquipmentDropChance,
     BulletPenetration,
     FireRate,
+    AdsSpread,
+    PelletSpread,
+    SlideSpeed,
+    StrafeSpeed,
+    RevealDistance,
+    RevealDistanceAds,
+    ProneAim,
+    VehicleDamage,
+    /// Partial muzzle flash concealment (under 100%; a full one is
+    /// [`WeaponMods::no_flash`]).
+    FlashConcealment,
 }
 
 impl Stat {
@@ -98,6 +109,15 @@ impl Stat {
             Stat::EquipmentDropChance => "Equipment drop chance",
             Stat::BulletPenetration => "Bullet penetration",
             Stat::FireRate => "Fire rate",
+            Stat::AdsSpread => "ADS spread",
+            Stat::PelletSpread => "Pellet spread",
+            Stat::SlideSpeed => "Slide speed",
+            Stat::StrafeSpeed => "Strafe speed",
+            Stat::RevealDistance => "Reveal distance",
+            Stat::RevealDistanceAds => "Reveal distance (aimed)",
+            Stat::ProneAim => "Aim while going prone",
+            Stat::VehicleDamage => "Vehicle damage",
+            Stat::FlashConcealment => "Muzzle flash concealment",
         }
     }
 }
@@ -196,6 +216,10 @@ impl WeaponMods {
         w.ordnance.max_damage *= self.damage;
         if let Some(f) = &mut w.ordnance.falloff {
             f.start_time *= self.falloff;
+            // The end damage is a damage too (negative: no falloff).
+            if f.end_damage >= 0.0 {
+                f.end_damage *= self.damage;
+            }
         }
         w.ai_bubble_size *= self.ai_bubble;
         if self.no_flash {
@@ -993,6 +1017,33 @@ mod tests {
         };
         let c = build(&base(), &l, &cat, &classes(), |_| 9).unwrap();
         assert_eq!(c.total_clips, 6);
+    }
+
+    #[test]
+    fn damage_scales_the_falloff_end_damage_too() {
+        use crate::weapon::Falloff;
+        let m = WeaponMods {
+            damage: 1.5,
+            ..Default::default()
+        };
+        let mut w = weapon("x");
+        w.ordnance.max_damage = 30.0;
+        w.ordnance.falloff = Some(Falloff {
+            start_time: 1.0,
+            duration: 1.0,
+            end_damage: 20.0,
+        });
+        m.apply(&mut w);
+        let f = w.ordnance.falloff.unwrap();
+        assert_eq!((w.ordnance.max_damage, f.end_damage), (45.0, 30.0));
+        // A disabled falloff (negative end damage) stays disabled.
+        w.ordnance.falloff = Some(Falloff {
+            start_time: 1.0,
+            duration: 1.0,
+            end_damage: -1.0,
+        });
+        m.apply(&mut w);
+        assert_eq!(w.ordnance.falloff.unwrap().end_damage, -1.0);
     }
 
     #[test]

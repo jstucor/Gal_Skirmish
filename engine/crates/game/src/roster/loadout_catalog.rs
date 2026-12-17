@@ -10,10 +10,17 @@
 //! are the same on every map of the side, and a name the map does not carry
 //! falls back to the default pick.
 //!
-//! Every attachment and passive value here is PROVISIONAL (`docs/loadout-sync.md`
+//! A weapon the Cold War table ([`super::cw_table`]) knows by its class name
+//! takes that gun's own attachments, all eight categories with their exact
+//! numbers; every other weapon takes the hand-written set below. Attachment
+//! names repeat across guns with different numbers, so a saved name is
+//! looked up among the weapon's own attachments, and one it does not offer
+//! is dropped.
+//!
+//! The hand-written attachment and passive values are PROVISIONAL (`docs/loadout-sync.md`
 //! §2; replace: the weapon-variety mod's catalog, `loadout/content`).
 
-use super::{ClassRoster, FactionRoster};
+use super::{cw_table, ClassRoster, FactionRoster};
 use core::loadout::{
     AttachSlot, AttachmentDef, Armed, Catalog, Loadout, PassiveDef, Pool, SoldierMods,
     WeaponDef, WeaponMods, WeaponRole,
@@ -324,11 +331,55 @@ fn slots(role: WeaponRole) -> Vec<AttachSlot> {
     }
 }
 
-/// Every attachment of `catalog` whose slot is in `slots`.
-fn fitting(catalog: &Catalog, slots: &[AttachSlot]) -> Vec<u16> {
-    (0..catalog.attachments.len() as u16)
+/// Every one of the first `count` attachments of `catalog` (the
+/// hand-written set) whose slot is in `slots`.
+fn fitting(catalog: &Catalog, count: usize, slots: &[AttachSlot]) -> Vec<u16> {
+    (0..count as u16)
         .filter(|&i| slots.contains(&catalog.attachments[i as usize].slot))
         .collect()
+}
+
+/// The catalog entry of weapon `name` in `role`. A primary or secondary the
+/// Cold War table knows takes its own attachments, added to `catalog` after
+/// the first `hand` (hand-written) ones; any other weapon takes the
+/// hand-written ones that fit its slots.
+fn weapon_def(
+    catalog: &mut Catalog,
+    hand: usize,
+    name: &str,
+    role: WeaponRole,
+    class: usize,
+    clips: u32,
+) -> WeaponDef {
+    let table = match role {
+        WeaponRole::Primary | WeaponRole::Secondary => cw_table::find(name),
+        _ => None,
+    };
+    let (slots, attachments) = match table {
+        // Its own list: each entry is this gun's copy, numbers and all.
+        Some(t) => {
+            let first = catalog.attachments.len();
+            catalog.attachments.extend(t.attachments.iter().map(|a| AttachmentDef {
+                name: a.name.into(),
+                slot: a.slot,
+                mods: a.mods,
+            }));
+            (t.slots(), (first as u16..catalog.attachments.len() as u16).collect())
+        }
+        None => {
+            let slots = slots(role);
+            let attachments = fitting(catalog, hand, &slots);
+            (slots, attachments)
+        }
+    };
+    WeaponDef {
+        name: name.to_owned(),
+        role,
+        class,
+        clips,
+        slots,
+        attachments,
+    }
 }
 
 impl SideCatalog {
@@ -358,6 +409,7 @@ impl SideCatalog {
             base_geometry: roster.fill_class().geometry.clone(),
             base_family: roster.fill_class().anim.family.clone(),
         };
+        let hand = cat.catalog.attachments.len();
         let bank = |c: &ClassRoster, w: &str| {
             let find = |list: &[(String, String)]| {
                 list.iter()
@@ -371,16 +423,8 @@ impl SideCatalog {
                 return;
             }
             let i = cat.weapons.len();
-            let slots = slots(role);
-            let attachments = fitting(&cat.catalog, &slots);
-            cat.catalog.weapons.push(WeaponDef {
-                name: w.name.clone(),
-                role,
-                class: i,
-                clips,
-                slots,
-                attachments,
-            });
+            let def = weapon_def(&mut cat.catalog, hand, &w.name, role, i, clips);
+            cat.catalog.weapons.push(def);
             cat.labels.push(weapon_label(&w.name));
             cat.weapons.push(w.clone());
             cat.looks.push(look);
@@ -465,12 +509,20 @@ impl SideCatalog {
             .map(|i| i as u16)
     }
 
-    fn attachment(&self, name: &str) -> Option<u16> {
+    /// The attachment `name` among those catalog weapon `weapon` offers.
+    fn attachment(&self, weapon: u16, name: &str) -> Option<u16> {
         self.catalog
+            .weapons
+            .get(weapon as usize)?
             .attachments
             .iter()
-            .position(|a| a.name.eq_ignore_ascii_case(name))
-            .map(|i| i as u16)
+            .copied()
+            .find(|&i| {
+                self.catalog
+                    .attachments
+                    .get(i as usize)
+                    .is_some_and(|a| a.name.eq_ignore_ascii_case(name))
+            })
     }
 
     fn passive(&self, name: &str) -> Option<u16> {
@@ -492,7 +544,7 @@ impl SideCatalog {
                 attachments: a
                     .attachments
                     .iter()
-                    .filter_map(|n| self.attachment(n))
+                    .filter_map(|n| self.attachment(weapon, n))
                     .collect(),
             })
         };
@@ -732,5 +784,82 @@ mod tests {
         assert_eq!(weapon_label("pistol"), "Pistol");
         assert_eq!(weapon_label("rep_weap_inf_thermaldetonator"), "Thermal Detonator");
         assert_eq!(weapon_label("rep_weap_inf_fusioncutter"), "Fusion Cutter");
+    }
+
+    fn counts(w: &cw_table::CwWeapon) -> Vec<usize> {
+        AttachSlot::ALL
+            .iter()
+            .map(|s| w.attachments.iter().filter(|a| a.slot == *s).count())
+            .collect()
+    }
+
+    fn agency(w: &cw_table::CwWeapon) -> WeaponMods {
+        w.attachments
+            .iter()
+            .find(|a| a.name == "Bolt dampener Mk II")
+            .expect("Agency Suppressor's Star Wars name")
+            .mods
+    }
+
+    #[test]
+    fn xm4_has_its_54_attachments_and_exact_numbers() {
+        let xm4 = cw_table::find("rep_weap_inf_rifle").expect("XM4 is the DC-15A");
+        assert_eq!(xm4.attachments.len(), 54);
+        assert_eq!(counts(xm4), [12, 6, 6, 6, 6, 6, 6, 6]);
+        assert_eq!(xm4.slots(), AttachSlot::ALL.to_vec());
+        // Final patch: -15% bullet velocity, -22% effective damage range, +100% flash concealment.
+        let a = agency(xm4);
+        assert!((a.range - 0.85).abs() < 1e-6 && (a.falloff - 0.78).abs() < 1e-6);
+        assert!(a.no_flash);
+        assert_eq!(a.extra, &[(core::loadout::Stat::VerticalRecoil, 7.0)]);
+        // The Stoner 63's copy is its own: -25% / -30%, +12% vertical recoil control.
+        let stoner = cw_table::find("DC-15 gunner repeater").expect("keyed by name");
+        let b = agency(stoner);
+        assert!((b.range - 0.75).abs() < 1e-6 && (b.falloff - 0.70).abs() < 1e-6);
+        assert_ne!(a, b);
+        // 40 Rnd on the XM4's 30: +10 rounds.
+        let mag = xm4.attachments.iter().find(|a| a.name == "Power cell 40").unwrap();
+        assert_eq!(mag.mods.clip, 10);
+    }
+
+    #[test]
+    fn a_saved_name_is_looked_up_among_the_weapons_own_attachments() {
+        let mut catalog = Catalog::default();
+        let hand = catalog.attachments.len();
+        let xm4 = weapon_def(&mut catalog, hand, "rep_weap_inf_rifle", WeaponRole::Primary, 0, 3);
+        catalog.weapons.push(xm4);
+        let other = weapon_def(&mut catalog, hand, "cis_weap_inf_rifle", WeaponRole::Primary, 1, 3);
+        catalog.weapons.push(other);
+        let unknown = weapon_def(&mut catalog, hand, "mod_weap_unknown", WeaponRole::Primary, 2, 3);
+        assert!(unknown.attachments.is_empty(), "no hand-written set here");
+        assert_eq!(catalog.weapons[0].attachments.len(), 54);
+        assert_eq!(catalog.weapons[0].slots, AttachSlot::ALL.to_vec());
+        let side = SideCatalog {
+            faction: "rep".into(),
+            catalog,
+            weapons: Vec::new(),
+            looks: Vec::new(),
+            labels: Vec::new(),
+            base_label: String::new(),
+            base_health: 0.0,
+            base_speed: 0.0,
+            base_energy_restore: 0.0,
+            default: Loadout::default(),
+            game: "bf2".into(),
+            base_geometry: None,
+            base_family: String::new(),
+        };
+        let a = side.attachment(0, "Bolt dampener").unwrap();
+        let b = side.attachment(1, "Bolt dampener").unwrap();
+        assert_ne!(a, b);
+        assert_ne!(
+            side.catalog.attachments[a as usize].mods,
+            side.catalog.attachments[b as usize].mods
+        );
+        assert!(side.catalog.weapons[0].attachments.contains(&a));
+        assert!(side.catalog.weapons[1].attachments.contains(&b));
+        // A name the weapon does not offer is dropped.
+        assert_eq!(side.attachment(0, "3x Holoscope"), None);
+        assert_eq!(side.attachment(0, "Nonsense"), None);
     }
 }

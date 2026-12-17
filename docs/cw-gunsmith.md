@@ -155,8 +155,11 @@ Still missing (left null, nothing guessed):
 
 Keep Cold War's structure and numbers; rename for Star Wars in the
 catalog, one name per Cold War attachment (e.g. Agency Suppressor → "Bolt
-dampener Mk II", 40 Rnd → "Power cell +10"). Make that table once the
-data is pulled, so every name has a source row.
+dampener Mk II", 40 Rnd → "Power cell 40"). The table is
+`scripts/cw_gunsmith/names_sw.json` (499 names, each keyed by its Cold War
+name; built by `build_names_sw.py`). `gen_catalog.py` turns it, the data and
+`weapon_map.json` into `game/src/roster/cw_table.rs`; the catalog gives each
+weapon the table knows (by its BF2 class name) its own attachment list.
 
 ## What OpenBF needs to feel like Cold War
 

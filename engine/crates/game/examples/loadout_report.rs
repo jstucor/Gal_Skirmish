@@ -15,11 +15,21 @@
 //! `--primary <text>` picks the first primary whose name holds the text.
 
 use anyhow::{bail, Context, Result};
+use core::loadout::{AttachSlot, WeaponMods};
 use game::roster::loadout_catalog::{
     install, weapon_label, NamedArmed, NamedLoadout, SeatLoadouts, SideCatalog,
 };
 use game::roster::FactionRoster;
 use std::path::Path;
+
+/// The first of `list` in `slot` whose mods satisfy `want`.
+fn first_of<'a>(
+    list: &[&'a core::loadout::AttachmentDef],
+    slot: AttachSlot,
+    want: &dyn Fn(&WeaponMods) -> bool,
+) -> Option<&'a core::loadout::AttachmentDef> {
+    list.iter().find(|a| a.slot == slot && want(&a.mods)).copied()
+}
 
 fn main() -> Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -113,23 +123,45 @@ fn main() -> Result<()> {
             check(false, format!("{}: no primary", r.faction));
             continue;
         };
+        // The kit takes the weapon's own attachments: the first optic with a
+        // zoom, a flash-free muzzle device, a bigger magazine, then a grip and
+        // a stock (a table gun's own list, or the hand-written one).
+        let offered = |weapon: &str| -> Vec<&core::loadout::AttachmentDef> {
+            cat.catalog
+                .weapons
+                .iter()
+                .find(|w| w.name == weapon)
+                .map(|w| {
+                    w.attachments
+                        .iter()
+                        .map(|&i| &cat.catalog.attachments[i as usize])
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let own = offered(&primary);
+        let picks: Vec<&core::loadout::AttachmentDef> = [
+            first_of(&own, AttachSlot::Optic, &|m| m.zoom.is_some_and(|z| z > 1.0)),
+            first_of(&own, AttachSlot::Muzzle, &|m| m.no_flash),
+            first_of(&own, AttachSlot::Magazine, &|m| m.clip > 0),
+            first_of(&own, AttachSlot::Underbarrel, &|_| true),
+            first_of(&own, AttachSlot::Stock, &|_| true),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         let kit = NamedLoadout {
             name: "Report Kit".into(),
             primary: NamedArmed {
                 weapon: primary.clone(),
-                attachments: [
-                    "3x Holoscope",
-                    "Flash Hider",
-                    "Vertical Grip",
-                    "Padded Stock",
-                    "Power Cell +20",
-                ]
-                .map(String::from)
-                .to_vec(),
+                attachments: picks.iter().map(|a| a.name.clone()).collect(),
             },
             secondary: pick_role(core::loadout::WeaponRole::Secondary, None).map(|w| NamedArmed {
+                attachments: first_of(&offered(&w), AttachSlot::Optic, &|_| true)
+                    .map(|a| a.name.clone())
+                    .into_iter()
+                    .collect(),
                 weapon: w,
-                attachments: vec!["Reflex Sight".into()],
             }),
             lethal: pick_role(core::loadout::WeaponRole::Lethal, None),
             tactical: pick_role(core::loadout::WeaponRole::Tactical, None),
@@ -161,12 +193,20 @@ fn main() -> Result<()> {
             "  primary {} (HUD {:?}, model {:?})",
             w.name, visuals[ci].weapon_hud.key, visuals[ci].weapon_geometry
         );
-        check(w.zoom_max == 3.0, format!("zoom 3x (got {})", w.zoom_max));
+        check(!picks.is_empty(), format!("{} attachments picked from the weapon's own list", picks.len()));
+        let zoom = picks.iter().find_map(|a| a.mods.zoom);
+        if let Some(z) = zoom {
+            check(w.zoom_max == z, format!("zoom {z}x (got {})", w.zoom_max));
+        }
+        let clip: i32 = picks.iter().map(|a| a.mods.clip).sum();
         check(
-            stock_w.rounds_per_clip == 0 || w.rounds_per_clip == stock_w.rounds_per_clip + 20,
-            format!("clip {} -> {}", stock_w.rounds_per_clip, w.rounds_per_clip),
+            stock_w.rounds_per_clip == 0
+                || w.rounds_per_clip as i32 == (stock_w.rounds_per_clip as i32 + clip).max(1),
+            format!("clip {} -> {} ({clip:+})", stock_w.rounds_per_clip, w.rounds_per_clip),
         );
-        check(w.flash.is_none(), "flash hider: no muzzle flash".into());
+        if picks.iter().any(|a| a.mods.no_flash) {
+            check(w.flash.is_none(), "no-flash muzzle device: no muzzle flash".into());
+        }
         check(
             class.max_health == base.max_health + 100.0,
             format!("health {} -> {}", base.max_health, class.max_health),

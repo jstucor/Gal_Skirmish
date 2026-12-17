@@ -1,0 +1,305 @@
+{
+ "_about": "Cold War gun -> Star Wars blaster, from docs/weapon-map.md. 'class' is the BF2 stock weapon class name where the map gives one (Stock rows); null for New and Our mod rows, which the table keys by 'sw'. Not used: Ballistic Knife, Nail Gun, Tranquilizer Gun, Bow, Death Machine (no data).",
+ "weapons": [
+  {
+   "cw": "XM4",
+   "sw": "DC-15A blaster rifle",
+   "faction": "rep",
+   "class": "rep_weap_inf_rifle"
+  },
+  {
+   "cw": "QBZ-83",
+   "sw": "DC-17m (rifle config)",
+   "faction": "rep",
+   "class": null
+  },
+  {
+   "cw": "AK-47",
+   "sw": "E-5 blaster rifle",
+   "faction": "cis",
+   "class": "cis_weap_inf_rifle"
+  },
+  {
+   "cw": "FARA 83",
+   "sw": "E-5 rapid rifle",
+   "faction": "cis",
+   "class": null
+  },
+  {
+   "cw": "EM2",
+   "sw": "E-5C heavy rifle",
+   "faction": "cis",
+   "class": null
+  },
+  {
+   "cw": "Krig 6",
+   "sw": "E-11 blaster rifle",
+   "faction": "imp",
+   "class": "imp_weap_inf_rifle"
+  },
+  {
+   "cw": "C58",
+   "sw": "E-22 blaster rifle",
+   "faction": "imp",
+   "class": null
+  },
+  {
+   "cw": "Vargo 52",
+   "sw": "E-10 blaster rifle",
+   "faction": "imp",
+   "class": null
+  },
+  {
+   "cw": "FFAR 1",
+   "sw": "A280 blaster rifle",
+   "faction": "all",
+   "class": "all_weap_inf_rifle"
+  },
+  {
+   "cw": "Groza",
+   "sw": "A280-CFE (carbine config)",
+   "faction": "all",
+   "class": null
+  },
+  {
+   "cw": "Grav",
+   "sw": "A295 blaster rifle",
+   "faction": "all",
+   "class": null
+  },
+  {
+   "cw": "MP5",
+   "sw": "DC-15S carbine",
+   "faction": "rep",
+   "class": null
+  },
+  {
+   "cw": "Milano 821",
+   "sw": "DC-19 stealth carbine",
+   "faction": "rep",
+   "class": null
+  },
+  {
+   "cw": "KSP 45",
+   "sw": "DC-15S burst carbine",
+   "faction": "rep",
+   "class": null
+  },
+  {
+   "cw": "AK-74u",
+   "sw": "E-5 carbine",
+   "faction": "cis",
+   "class": null
+  },
+  {
+   "cw": "PPSh-41",
+   "sw": "E-5 drum carbine",
+   "faction": "cis",
+   "class": null
+  },
+  {
+   "cw": "OTs 9",
+   "sw": "EC-17 compact blaster",
+   "faction": "imp",
+   "class": null
+  },
+  {
+   "cw": "TEC-9",
+   "sw": "E-11D carbine",
+   "faction": "imp",
+   "class": null
+  },
+  {
+   "cw": "LAPA",
+   "sw": "RK-3 blaster carbine",
+   "faction": "imp",
+   "class": null
+  },
+  {
+   "cw": "UGR",
+   "sw": "E-11 riot carbine",
+   "faction": "imp",
+   "class": null
+  },
+  {
+   "cw": "Bullfrog",
+   "sw": "DH-17 blaster carbine",
+   "faction": "all",
+   "class": null
+  },
+  {
+   "cw": "MAC-10",
+   "sw": "A180 blaster",
+   "faction": "all",
+   "class": null
+  },
+  {
+   "cw": "LC10",
+   "sw": "Bothan spy SMG",
+   "faction": "all",
+   "class": null
+  },
+  {
+   "cw": "M16",
+   "sw": "E-5 burst rifle",
+   "faction": "cis",
+   "class": null
+  },
+  {
+   "cw": "CARV.2",
+   "sw": "E-5 BX commando rifle",
+   "faction": "cis",
+   "class": null
+  },
+  {
+   "cw": "AUG",
+   "sw": "DC-15LE burst rifle",
+   "faction": "rep",
+   "class": null
+  },
+  {
+   "cw": "Type 63",
+   "sw": "E-11 marksman rifle",
+   "faction": "imp",
+   "class": null
+  },
+  {
+   "cw": "DMR 14",
+   "sw": "A280 marksman rifle",
+   "faction": "all",
+   "class": null
+  },
+  {
+   "cw": "Stoner 63",
+   "sw": "DC-15 gunner repeater",
+   "faction": "rep",
+   "class": null
+  },
+  {
+   "cw": "RPD",
+   "sw": "E-5C repeater",
+   "faction": "cis",
+   "class": null
+  },
+  {
+   "cw": "MG 82",
+   "sw": "DLT-19 heavy repeater",
+   "faction": "imp",
+   "class": null
+  },
+  {
+   "cw": "M60",
+   "sw": "TL-50 heavy repeater",
+   "faction": "all",
+   "class": null
+  },
+  {
+   "cw": "LW3 - Tundra",
+   "sw": "DC-15x sniper rifle",
+   "faction": "rep",
+   "class": "rep_weap_inf_sniperrifle"
+  },
+  {
+   "cw": "Pelington 703",
+   "sw": "E-5s sniper rifle",
+   "faction": "cis",
+   "class": "cis_weap_inf_sniperrifle"
+  },
+  {
+   "cw": "ZRG 20mm",
+   "sw": "DLT-19X sniper rifle",
+   "faction": "imp",
+   "class": "imp_weap_inf_sniperrifle"
+  },
+  {
+   "cw": "Swiss K31",
+   "sw": "E-11s sniper rifle",
+   "faction": "imp",
+   "class": null
+  },
+  {
+   "cw": "M82",
+   "sw": "DLT-20A longblaster",
+   "faction": "all",
+   "class": "all_weap_inf_sniperrifle"
+  },
+  {
+   "cw": "1911",
+   "sw": "DC-17 hand blaster",
+   "faction": "rep",
+   "class": "rep_weap_inf_pistol"
+  },
+  {
+   "cw": "Diamatti",
+   "sw": "E-5 burst pistol",
+   "faction": "cis",
+   "class": null
+  },
+  {
+   "cw": "AMP63",
+   "sw": "SE-14r repeating blaster",
+   "faction": "imp",
+   "class": "imp_weap_inf_pistol"
+  },
+  {
+   "cw": "Marshal",
+   "sw": "Sonic blaster",
+   "faction": "imp",
+   "class": "imp_weap_inf_sonic_blaster"
+  },
+  {
+   "cw": "Magnum",
+   "sw": "DL-44 heavy blaster pistol",
+   "faction": "all",
+   "class": "all_weap_inf_pistol"
+  },
+  {
+   "cw": "Hauer 77",
+   "sw": "DP-23 scatter blaster",
+   "faction": "rep",
+   "class": "rep_weap_inf_shotgun"
+  },
+  {
+   "cw": "Gallo SA12",
+   "sw": "CIS scatter blaster",
+   "faction": "cis",
+   "class": "cis_weap_inf_shotgun"
+  },
+  {
+   "cw": "Streetsweeper",
+   "sw": "Regulator full-auto scatter gun",
+   "faction": "imp",
+   "class": null
+  },
+  {
+   "cw": ".410 Ironhide",
+   "sw": "Rebel scatter blaster",
+   "faction": "all",
+   "class": "all_weap_inf_shotgun"
+  },
+  {
+   "cw": "Cigma 2",
+   "sw": "PLX rocket launcher",
+   "faction": "rep",
+   "class": "rep_weap_inf_rocket_launcher"
+  },
+  {
+   "cw": "RPG-7",
+   "sw": "E-60R missile launcher",
+   "faction": "cis",
+   "class": "cis_weap_inf_rocket_launcher"
+  },
+  {
+   "cw": "M79",
+   "sw": "Wookiee grenade launcher",
+   "faction": "all",
+   "class": "all_weap_inf_mortar_launcher"
+  },
+  {
+   "cw": "R1 Shadowhunter",
+   "sw": "Bowcaster",
+   "faction": "all",
+   "class": "all_weap_inf_bowcaster"
+  }
+ ]
+}
