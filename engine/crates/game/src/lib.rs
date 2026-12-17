@@ -55,6 +55,7 @@ pub mod jawa;
 pub mod kbm;
 pub mod layout;
 pub mod loadout_menu;
+pub mod loadout_portrait;
 pub mod local_seats;
 pub mod map_boundary;
 pub mod matchlog;

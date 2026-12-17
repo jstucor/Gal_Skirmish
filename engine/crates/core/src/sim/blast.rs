@@ -424,6 +424,7 @@ impl Sim {
         }
         // Card DPRX: a proxy is a human victim; the cheat is a player's only.
         let (victim_team, victim_is_player, victim_cheats) = (v.team, v.is_human(), v.is_player);
+        let victim_class = usize::from(v.spec.class);
         let friendly = team.is_some_and(|team| self.allied(team, victim_team));
         if (victim_cheats && self.cheats_of(v).invincible)
             || (victim_is_player && friendly && !attacker_is_player)
@@ -440,7 +441,9 @@ impl Sim {
             }
         }
         // No tier multiplies a bot's blast into a human (card DRETIRE).
-        let mult = self.buff_scale(attacker, h);
+        // `[ours]` A loadout's blast padding (`Sim::class_blast`).
+        let padding = self.class_blast(victim_team, victim_class);
+        let mult = self.buff_scale(attacker, h) * padding;
         let ff = self.friendly_fire_scale;
         let damage = self
             .unit_mut(h)
@@ -538,6 +541,29 @@ mod tests {
         let want = 50.0 * (20.0 - d) / 20.0;
         let got = hp - s.unit(t).unwrap().health.cur;
         assert!((got - want).abs() < 1e-3, "{got} vs {want}");
+    }
+
+    /// `[ours]` A loadout's blast padding (`Sim::class_blast`): a class at
+    /// 0.5 takes half the explosion's damage; another class, all of it.
+    #[test]
+    fn blast_padding_scales_a_classes_explosion_damage() {
+        let hit = |padding: Option<f32>| {
+            let mut s = sim();
+            let t = s
+                .spawn(&UnitSpec::trooper(1, Vec3::new(10.0, 0.0, 0.0)))
+                .unwrap();
+            if let Some(k) = padding {
+                let class = usize::from(s.unit(t).unwrap().spec.class);
+                s.set_class_blast(1, class, k);
+            }
+            let hp = s.unit(t).unwrap().health.cur;
+            s.explode(&atst_exp(), Vec3::ZERO, None, Some(0));
+            hp - s.unit(t).unwrap().health.cur
+        };
+        let full = hit(None);
+        assert!(full > 1.0);
+        assert!((hit(Some(0.5)) - full * 0.5).abs() < 1e-3);
+        assert_eq!(hit(Some(1.0)), full);
     }
 
     /// `rep_mace_groundcrack_exp` (HurtOwner 0, Damage 400, DamageRadius 8,

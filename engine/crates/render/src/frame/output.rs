@@ -99,7 +99,7 @@ impl ViewProjection {
 ///   [`wgpu::Device`]) that created it.
 /// - [`Renderer::render_frame_to`] renders into the target without taking ownership,
 ///   changing the renderer's default window/headless target, or presenting.
-pub struct FrameTarget(pub(super) crate::world_scale::WorldTarget);
+pub struct FrameTarget(pub(crate) crate::world_scale::WorldTarget);
 
 impl FrameTarget {
     /// Target dimensions `[width, height]` in pixels.

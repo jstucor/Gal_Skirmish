@@ -134,7 +134,7 @@ fn main() -> Result<()> {
             lethal: pick_role(core::loadout::WeaponRole::Lethal, None),
             tactical: pick_role(core::loadout::WeaponRole::Tactical, None),
             field: pick_role(core::loadout::WeaponRole::Field, None),
-            passives: ["Durasteel Plating", "Light Armor", "Bandolier"]
+            passives: ["Heavy Plating", "Stim Regulator", "Bandolier"]
                 .map(String::from)
                 .to_vec(),
         };
@@ -172,7 +172,7 @@ fn main() -> Result<()> {
             format!("health {} -> {}", base.max_health, class.max_health),
         );
         check(
-            class.consts.max_speed > base.consts.max_speed,
+            class.consts.max_speed < base.consts.max_speed,
             format!("speed {} -> {}", base.consts.max_speed, class.consts.max_speed),
         );
         for s in class.slots.iter() {

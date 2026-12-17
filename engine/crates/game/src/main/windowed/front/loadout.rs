@@ -26,6 +26,11 @@ pub(in crate::windowed) struct Session {
     seats: Vec<usize>,
     at: usize,
     age: f32,
+    /// The weapon pictures still to draw, the soldier standing live, and
+    /// the textures the pictures were loaded into (kept alive here).
+    portraits: game::loadout_portrait::Portraits,
+    stage: game::loadout_portrait::Stage,
+    textures: Vec<ui::egui::TextureHandle>,
 }
 
 /// Each army's catalog over the playlist's Conquest rows (the first row
@@ -78,7 +83,8 @@ fn catalogs(
                     if cats.iter().any(|c| c.faction.eq_ignore_ascii_case(&r.faction)) {
                         continue;
                     }
-                    let cat = SideCatalog::from_roster(r);
+                    let mut cat = SideCatalog::from_roster(r);
+                    cat.game = game.to_owned();
                     if cat.has_primary() {
                         cats.push(cat);
                     }
@@ -175,6 +181,9 @@ impl App {
             seats,
             at: 0,
             age: 0.0,
+            portraits: game::loadout_portrait::Portraits::new(),
+            stage: game::loadout_portrait::Stage::new(),
+            textures: Vec::new(),
         });
         true
     }
@@ -238,26 +247,84 @@ impl App {
             self.pending_loadout_launch = Some((s.rows, s.options, seats));
             return;
         }
-        // Draw.
-        let model = front
-            .loadout
-            .as_ref()
-            .map(|s| s.menus[s.at].screen());
-        if let (Some(model), Some(r), Some(overlay), Some(window)) =
-            (model, &mut self.renderer, &mut self.overlay, &self.window)
-        {
-            let paint = overlay.begin(window, |ctx| ui::loadout::draw_loadout(ctx, &model));
-            if let Err(error) = r.render_with_overlay(
-                &Camera::default(),
-                &[],
-                [0.0, 0.0, 0.0, 1.0],
-                Some(&mut |dev, q, enc, target, size| {
-                    overlay.paint(&paint, dev, q, enc, target, size);
-                }),
-            ) {
-                eprintln!("render: {error:#}");
-                self.request_close(super::super::CloseReason::Error);
+        // Draw: the weapon pictures a frame at a time, the soldier live
+        // in the 3-D pass, the screen over him.
+        let (Some(session), Some(r), Some(overlay), Some(window)) = (
+            front.loadout.as_mut(),
+            &mut self.renderer,
+            &mut self.overlay,
+            &self.window,
+        ) else {
+            return;
+        };
+        let assets = self.assets_dir.clone();
+        for job in session.menus[session.at].jobs(&assets) {
+            if matches!(job, game::loadout_portrait::Job::Weapon { .. }) {
+                session.portraits.ask(job);
             }
+        }
+        let shots = session.portraits.pump(r, 1);
+        let mut model = session.menus[session.at].screen();
+        model.stage = true;
+        let live = model.picker.is_none() && model.gunsmith.is_none();
+        let (w, h) = r.size();
+        let aspect = w as f32 / h.max(1) as f32;
+        let cam = Camera::default();
+        let (statics, skinned) = match (live, session.menus[session.at].soldier_job(&assets)) {
+            (true, Some(job)) => {
+                let lighting = std::mem::replace(&mut r.lighting, game::icon::studio_light());
+                let d = session.stage.draws(
+                    r,
+                    &job,
+                    &cam,
+                    aspect,
+                    ui::loadout::stage_box(aspect),
+                    dt,
+                );
+                r.lighting = lighting;
+                d.unwrap_or_else(|e| {
+                    eprintln!("loadout: soldier did not draw ({e:#})");
+                    Default::default()
+                })
+            }
+            _ => Default::default(),
+        };
+        let menu = &mut session.menus[session.at];
+        let textures = &mut session.textures;
+        let paint = overlay.begin(window, |ctx| {
+            for s in &shots {
+                let img = ui::egui::ColorImage::from_rgba_unmultiplied(
+                    [s.w as usize, s.h as usize],
+                    &s.rgba,
+                );
+                let t = ctx.load_texture(&s.key, img, ui::egui::TextureOptions::LINEAR);
+                menu.pictures.insert(
+                    s.key.clone(),
+                    ui::loadout::Picture {
+                        id: t.id(),
+                        size: [s.w as f32, s.h as f32],
+                    },
+                );
+                textures.push(t);
+            }
+            ui::loadout::draw_loadout(ctx, &model);
+        });
+        let to_linear = |c: u8| (f64::from(c) / 255.0).powf(2.2);
+        let [br, bg, bb] = ui::loadout::BACKDROP;
+        let lighting = std::mem::replace(&mut r.lighting, game::icon::studio_light());
+        let result = r.render_frame(
+            &cam,
+            &statics,
+            &skinned,
+            [to_linear(br), to_linear(bg), to_linear(bb), 1.0],
+            Some(&mut |dev, q, enc, target, size| {
+                overlay.paint(&paint, dev, q, enc, target, size);
+            }),
+        );
+        r.lighting = lighting;
+        if let Err(error) = result {
+            eprintln!("render: {error:#}");
+            self.request_close(super::super::CloseReason::Error);
         }
     }
 }

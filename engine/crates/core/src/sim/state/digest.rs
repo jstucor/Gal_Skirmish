@@ -188,6 +188,7 @@ impl Sim {
             test_rosters,
             class_enabled: _,
             class_owner,
+            class_blast,
             ai_spawn_allowed: _,
             heroes,
             seated_bodies,
@@ -286,6 +287,9 @@ impl Sim {
             f.debug_sim(&(classes, item_classes, station_classes));
             // A loadout class's owner; nothing when no class has one, so a
             // stock round's digest is unchanged.
+            if class_blast.iter().any(|t| t.iter().any(|&b| b != 1.0)) {
+                f.debug_sim(class_blast);
+            }
             if class_owner.iter().any(|t| t.iter().any(Option::is_some)) {
                 f.debug_sim(class_owner);
             }

@@ -1738,6 +1738,25 @@ impl Sim {
         n
     }
 
+    /// `[ours]` The share of explosion damage `team`'s `class` takes
+    /// ([`Sim::class_blast`]).
+    pub fn class_blast(&self, team: u8, class: usize) -> f32 {
+        self.class_blast[usize::from(team.min(1))]
+            .get(class)
+            .copied()
+            .unwrap_or(1.0)
+    }
+
+    /// `[ours]` Set `team`'s `class` to take `scale` of explosion damage.
+    /// Setup only, before tick 0.
+    pub fn set_class_blast(&mut self, team: u8, class: usize, scale: f32) {
+        let t = usize::from(team.min(1));
+        if self.class_blast[t].len() <= class {
+            self.class_blast[t].resize(class + 1, 1.0);
+        }
+        self.class_blast[t][class] = scale;
+    }
+
     pub fn set_ai_spawn_allowed(&mut self, team: u8, allow: bool) {
         self.ai_spawn_allowed[usize::from(team.min(1))] = allow;
     }

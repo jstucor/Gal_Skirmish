@@ -68,6 +68,9 @@ pub struct LoadoutMenu {
     cursor: usize,
     picker: Option<PickState>,
     smith: Option<SmithState>,
+    /// The pictures drawn so far (`crate::loadout_portrait`), by key
+    /// ([`LoadoutMenu::jobs`]); the screen shows each as it arrives.
+    pub pictures: std::collections::HashMap<String, ui::loadout::Picture>,
 }
 
 /// An army's display name from its faction key.
@@ -115,6 +118,7 @@ impl LoadoutMenu {
             army: start.min(armies.len().saturating_sub(1)),
             armies,
             cursor: 0,
+            pictures: Default::default(),
             picker: None,
             smith: None,
         }
@@ -310,8 +314,18 @@ impl LoadoutMenu {
             SlotKind::Lethal => l.lethal,
             SlotKind::Tactical => l.tactical,
             SlotKind::Field => l.field,
-            SlotKind::Passive => l.passives.get(row - 5).copied(),
+            SlotKind::Passive => self.in_tier(row - 4),
         }
+    }
+
+    /// The perk the loadout holds in perk slot `tier` (1-3).
+    fn in_tier(&self, tier: usize) -> Option<u16> {
+        let cat = &self.cur().cat.catalog;
+        self.loadout().passives.iter().copied().find(|&p| {
+            cat.passives
+                .get(p as usize)
+                .is_some_and(|d| usize::from(d.tier) == tier)
+        })
     }
 
     fn open_picker(&mut self, row: usize) {
@@ -325,19 +339,11 @@ impl LoadoutMenu {
                 .filter(|(_, w)| w.role == role)
                 .map(|(i, _)| Some(i as u16))
                 .collect(),
-            None => {
-                // A passive another passive row holds is not offered twice.
-                let l = self.loadout();
-                (0..cat.passives.len() as u16)
-                    .filter(|p| {
-                        l.passives
-                            .iter()
-                            .enumerate()
-                            .all(|(k, q)| k == row - 5 || q != p)
-                    })
-                    .map(Some)
-                    .collect()
-            }
+            // The perks of this row's slot.
+            None => (0..cat.passives.len() as u16)
+                .filter(|&p| usize::from(cat.passives[p as usize].tier) == row - 4)
+                .map(Some)
+                .collect(),
         };
         if kind != SlotKind::Primary {
             options.push(None);
@@ -393,11 +399,13 @@ impl LoadoutMenu {
             SlotKind::Tactical => l.tactical = choice,
             SlotKind::Field => l.field = choice,
             SlotKind::Passive => {
-                let k = row - 5;
-                let mut list: Vec<Option<u16>> =
-                    (0..PASSIVES).map(|i| l.passives.get(i).copied()).collect();
-                list[k] = choice;
-                l.passives = list.into_iter().flatten().collect();
+                // One perk per slot: the slot's old perk goes.
+                let tier = (row - 4) as u8;
+                let tier_of = |p: u16| cat.passives.get(p as usize).map(|d| d.tier);
+                l.passives.retain(|&p| tier_of(p) != Some(tier) && Some(p) != choice);
+                l.passives.extend(choice);
+                l.passives.sort_by_key(|&p| tier_of(p));
+                l.passives.truncate(PASSIVES);
             }
         }
     }
@@ -435,6 +443,8 @@ impl LoadoutMenu {
             detail,
             attachments: att,
             locked: false,
+            image: None,
+            effects: Vec::new(),
         };
         let cap = |weapon: u16| -> u8 {
             a.cat
@@ -445,9 +455,8 @@ impl LoadoutMenu {
         };
         let item = |i: Option<u16>| i.map_or_else(|| "None".to_owned(), |i| self.weapon_name(i));
         let passive = |k: usize| {
-            l.passives
-                .get(k)
-                .and_then(|&p| a.cat.catalog.passives.get(p as usize))
+            self.in_tier(k + 1)
+                .and_then(|p| a.cat.catalog.passives.get(p as usize))
                 .map_or_else(|| "None".to_owned(), |p| p.name.clone())
         };
         let clips = |i: Option<u16>| {
@@ -487,9 +496,9 @@ impl LoadoutMenu {
                 clips(l.field),
                 None,
             ),
-            row(SlotKind::Passive, "Passive 1", passive(0), String::new(), None),
-            row(SlotKind::Passive, "Passive 2", passive(1), String::new(), None),
-            row(SlotKind::Passive, "Passive 3", passive(2), String::new(), None),
+            row(SlotKind::Passive, "Perk 1  Armor", passive(0), String::new(), None),
+            row(SlotKind::Passive, "Perk 2", passive(1), String::new(), None),
+            row(SlotKind::Passive, "Perk 3", passive(2), String::new(), None),
         ];
         let mode = if self.player.is_empty() {
             "Instant Action".to_owned()
@@ -518,6 +527,8 @@ impl LoadoutMenu {
                 format!("Worn when you play {}.", a.name)
             },
             soldier_stats: self.soldier_stats(),
+            portrait: None,
+            stage: false,
             gunsmith: None,
             picker: None,
             armies: self.armies.len(),
@@ -531,6 +542,20 @@ impl LoadoutMenu {
                 ("B".into(), "Back".into()),
             ],
         };
+        m.portrait = self.picture_of(self.soldier_key());
+        m.rows[0].image = self.picture_of(self.weapon_key(l.primary.weapon));
+        m.rows[1].image = l
+            .secondary
+            .as_ref()
+            .and_then(|s| self.picture_of(self.weapon_key(s.weapon)));
+        for k in 0..PASSIVES {
+            if let Some(p) = self
+                .in_tier(k + 1)
+                .and_then(|p| a.cat.catalog.passives.get(p as usize))
+            {
+                m.rows[5 + k].effects = passive_effects(&p.mods);
+            }
+        }
         if let Some(s) = &self.smith {
             m.gunsmith = self.gunsmith_model(s);
             m.prompts = vec![
@@ -548,6 +573,83 @@ impl LoadoutMenu {
             ];
         }
         m
+    }
+
+    /// The picture key of catalog weapon `i`, if it has a model.
+    fn weapon_key(&self, i: u16) -> Option<String> {
+        let a = self.cur();
+        let g = a.cat.looks.get(i as usize)?.geometry.as_ref()?;
+        Some(format!("weapon:{}:{g}", a.cat.game))
+    }
+
+    /// The picture key of the soldier holding the current primary.
+    fn soldier_key(&self) -> Option<String> {
+        let a = self.cur();
+        let body = a.cat.base_geometry.as_ref()?;
+        let held = self
+            .weapon_key(self.loadout().primary.weapon)
+            .unwrap_or_default();
+        Some(format!("soldier:{}:{body}:{held}", a.cat.game))
+    }
+
+    /// The pictures this army's screen wants, under `assets`: the soldier
+    /// with the current primary, then every primary and secondary.
+    pub fn jobs(&self, assets: &std::path::Path) -> Vec<crate::loadout_portrait::Job> {
+        use crate::loadout_portrait::{soldier_glb, weapon_glb, Job};
+        let a = self.cur();
+        let game = a.cat.game.as_str();
+        let mut out = Vec::new();
+        let primary = self.loadout().primary.weapon;
+        let look = a.cat.looks.get(primary as usize);
+        if let (Some(key), Some(glb)) = (
+            self.soldier_key(),
+            a.cat
+                .base_geometry
+                .as_deref()
+                .and_then(|g| soldier_glb(assets, game, g)),
+        ) {
+            out.push(Job::Soldier {
+                key,
+                glb,
+                weapon: look
+                    .and_then(|l| l.geometry.as_deref())
+                    .and_then(|g| weapon_glb(assets, game, g)),
+                set: crate::gallery::UnitSet {
+                    family: a.cat.base_family.clone(),
+                    bank: look
+                        .and_then(|l| l.bank.clone().or_else(|| l.fallback_bank.clone()))
+                        .unwrap_or_default(),
+                },
+            });
+        }
+        for (i, d) in a.cat.catalog.weapons.iter().enumerate() {
+            if !matches!(d.role, WeaponRole::Primary | WeaponRole::Secondary) {
+                continue;
+            }
+            let (Some(key), Some(glb)) = (
+                self.weapon_key(i as u16),
+                a.cat.looks[i]
+                    .geometry
+                    .as_deref()
+                    .and_then(|g| weapon_glb(assets, game, g)),
+            ) else {
+                continue;
+            };
+            out.push(Job::Weapon { key, glb });
+        }
+        out
+    }
+
+    /// The live soldier's job (`crate::loadout_portrait::Stage`): the
+    /// first of [`LoadoutMenu::jobs`] when it is the soldier.
+    pub fn soldier_job(&self, assets: &std::path::Path) -> Option<crate::loadout_portrait::Job> {
+        self.jobs(assets)
+            .into_iter()
+            .find(|j| matches!(j, crate::loadout_portrait::Job::Soldier { .. }))
+    }
+
+    fn picture_of(&self, key: Option<String>) -> Option<ui::loadout::Picture> {
+        key.and_then(|k| self.pictures.get(&k).copied())
     }
 
     fn soldier_stats(&self) -> Vec<Stat> {
@@ -623,6 +725,7 @@ impl LoadoutMenu {
                             effects: effects(&d.mods),
                             equipped: in_slot(k) == Some(i),
                             locked: false,
+                            image: None,
                         }
                     })
                     .collect::<Vec<_>>()
@@ -666,11 +769,18 @@ impl LoadoutMenu {
                     }
                     _ => Vec::new(),
                 };
+                let image = match (kind, o) {
+                    (SlotKind::Primary | SlotKind::Secondary, Some(i)) => {
+                        self.picture_of(self.weapon_key(*i))
+                    }
+                    _ => None,
+                };
                 AttachmentOption {
                     name,
                     effects,
                     equipped: *o == now,
                     locked: false,
+                    image,
                 }
             })
             .collect();
@@ -744,17 +854,32 @@ fn effects(m: &WeaponMods) -> Vec<(String, bool)> {
 
 fn passive_effects(m: &core::loadout::SoldierMods) -> Vec<(String, bool)> {
     let mut out = Vec::new();
-    if m.max_health > 0.0 {
-        out.push((format!("{} Health", m.max_health), true));
+    let pct = |k: f32| ((k - 1.0) * 100.0).round().abs();
+    if m.max_health != 0.0 {
+        let sign = if m.max_health > 0.0 { "+" } else { "" };
+        out.push((format!("{sign}{} Health", m.max_health), m.max_health > 0.0));
     }
-    if m.speed > 1.0 {
-        out.push(("Speed".into(), true));
+    if m.speed != 1.0 {
+        let sign = if m.speed > 1.0 { "+" } else { "-" };
+        out.push((format!("{sign}{}% Speed", pct(m.speed)), m.speed > 1.0));
+    }
+    if m.blast_scale < 1.0 {
+        out.push((format!("-{}% Explosive Damage", pct(m.blast_scale)), true));
     }
     if m.energy_restore > 1.0 {
-        out.push(("Energy Regen".into(), true));
+        out.push((format!("+{}% Energy Regen", pct(m.energy_restore)), true));
+    }
+    if m.sprint_energy < 1.0 {
+        out.push((format!("-{}% Sprint Drain", pct(m.sprint_energy)), true));
+    }
+    if m.energy_bar > 0.0 {
+        out.push((format!("+{} Energy", m.energy_bar), true));
+    }
+    if m.immune_to_mines {
+        out.push(("Mines Ignore You".into(), true));
     }
     if m.extra_clips > 0 {
-        out.push((format!("{} Clip", m.extra_clips), true));
+        out.push((format!("+{} Clip", m.extra_clips), true));
     }
     out
 }
@@ -799,6 +924,9 @@ mod tests {
             base_speed: 7.0,
             base_energy_restore: 1.0,
             default: Loadout::default(),
+            game: "bf2".into(),
+            base_geometry: None,
+            base_family: String::new(),
         };
         for (i, (n, role, clip)) in defs.into_iter().enumerate() {
             cat.catalog.weapons.push(WeaponDef {
@@ -860,14 +988,14 @@ mod tests {
         // The picker opens on the row's pick (None, last); Down wraps to the first.
         menu.step(press(|i| i.down = true));
         menu.step(press(|i| i.accept = true));
-        assert_eq!(menu.screen().rows[5].name, "Durasteel Plating");
+        assert_eq!(menu.screen().rows[5].name, "Heavy Plating");
         assert_eq!(menu.step(press(|i| i.start = true)), Outcome::Deploy);
 
         let seat = menu.seat(0);
         let cis = seat.for_faction("cis").expect("cis");
         assert_eq!(cis.primary.weapon, "sniper");
         assert_eq!(cis.primary.attachments, vec!["3x Holoscope".to_owned()]);
-        assert_eq!(cis.passives, vec!["Durasteel Plating".to_owned()]);
+        assert_eq!(cis.passives, vec!["Heavy Plating".to_owned()]);
         // Republic untouched: the default rifle.
         assert_eq!(seat.for_faction("rep").unwrap().primary.weapon, "rifle");
 

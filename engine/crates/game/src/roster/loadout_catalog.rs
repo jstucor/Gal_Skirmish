@@ -99,6 +99,12 @@ pub struct SideCatalog {
     pub base_speed: f32,
     pub base_energy_restore: f32,
     pub default: Loadout,
+    /// The game whose side folders hold the models (`bf1`/`bf2`): the map's.
+    pub game: String,
+    /// The fill class's soldier model and animation family, for the
+    /// screen's picture of the soldier (`crate::loadout_portrait`).
+    pub base_geometry: Option<String>,
+    pub base_family: String,
 }
 
 /// "rep_weap_inf_rocket_launcher" → "Rocket Launcher".
@@ -109,6 +115,21 @@ pub fn weapon_label(name: &str) -> String {
         .map_or(base, |(_, t)| t)
         .trim_start_matches("inf_")
         .trim_start_matches("award_");
+    // Words the disc runs together ("thermaldetonator").
+    const JOINED: [(&str, &str); 8] = [
+        ("thermaldetonator", "thermal_detonator"),
+        ("fusioncutter", "fusion_cutter"),
+        ("healthdispenser", "health_dispenser"),
+        ("ammodispenser", "ammo_dispenser"),
+        ("timebomb", "time_bomb"),
+        ("landmine", "land_mine"),
+        ("recondroid", "recon_droid"),
+        ("autoturret", "auto_turret"),
+    ];
+    let mut tail = tail.to_ascii_lowercase();
+    for (joined, split) in JOINED {
+        tail = tail.replace(joined, split);
+    }
     tail.split('_')
         .filter(|w| !w.is_empty())
         .map(|w| {
@@ -217,40 +238,51 @@ fn attachments() -> Vec<AttachmentDef> {
 /// The passives. PROVISIONAL; replace: the Strike Team playtest tuning
 /// pass (`core::loadout`).
 fn passives() -> Vec<PassiveDef> {
-    let p = |name: &str, mods| PassiveDef {
+    let p = |tier: u8, name: &str, mods| PassiveDef {
         name: name.into(),
         mods,
+        tier,
     };
     let m = SoldierMods::default;
+    // OURS (the maintainer, 2026-12-16): the armor perk (Perk 1) trades
+    // something for what it gives, except the blast padding; Perks 2 and 3
+    // are plain gains. Every value PROVISIONAL; replace: the loadout
+    // playtest tuning pass.
     vec![
-        p(
-            "Durasteel Plating",
-            SoldierMods {
-                max_health: 100.0,
-                ..m()
-            },
-        ),
-        p(
-            "Light Armor",
-            SoldierMods {
-                speed: 1.1,
-                ..m()
-            },
-        ),
-        p(
-            "Stim Regulator",
-            SoldierMods {
-                energy_restore: 1.5,
-                ..m()
-            },
-        ),
-        p(
-            "Bandolier",
-            SoldierMods {
-                extra_clips: 1,
-                ..m()
-            },
-        ),
+        p(1, "Heavy Plating", SoldierMods {
+            max_health: 100.0,
+            speed: 0.9,
+            ..m()
+        }),
+        p(1, "Scout Armor", SoldierMods {
+            max_health: -50.0,
+            speed: 1.12,
+            ..m()
+        }),
+        p(1, "Blast Padding", SoldierMods {
+            blast_scale: 0.6,
+            ..m()
+        }),
+        p(2, "Stim Regulator", SoldierMods {
+            energy_restore: 1.5,
+            ..m()
+        }),
+        p(2, "Long Stride", SoldierMods {
+            sprint_energy: 0.6,
+            ..m()
+        }),
+        p(2, "Mine Sense", SoldierMods {
+            immune_to_mines: true,
+            ..m()
+        }),
+        p(3, "Bandolier", SoldierMods {
+            extra_clips: 1,
+            ..m()
+        }),
+        p(3, "Power Cell", SoldierMods {
+            energy_bar: 50.0,
+            ..m()
+        }),
     ]
 }
 
@@ -307,6 +339,11 @@ impl SideCatalog {
             base_speed: roster.fill_class().consts.max_speed,
             base_energy_restore: roster.fill_class().consts.energy_restore,
             default: Loadout::default(),
+            game: crate::roster::faction_game(&roster.faction)
+                .unwrap_or("bf2")
+                .to_owned(),
+            base_geometry: roster.fill_class().geometry.clone(),
+            base_family: roster.fill_class().anim.family.clone(),
         };
         let bank = |c: &ClassRoster, w: &str| {
             let find = |list: &[(String, String)]| {
@@ -589,6 +626,10 @@ pub fn install(
         class.unlock_points = 0;
         let visual = loadout_visual(&base_visual, &class, &cat, &sim.weapon_classes, &loadout.name);
         let index = sim.add_owned_class(team, class, slot);
+        let blast = core::loadout::blast_scale(&cat.catalog, &loadout);
+        if blast != 1.0 {
+            sim.set_class_blast(team, index, blast);
+        }
         visuals.resize(index, base_visual.clone());
         visuals.push(visual);
         println!(
@@ -673,5 +714,7 @@ mod tests {
         assert_eq!(weapon_label("rep_weap_inf_rocket_launcher"), "Rocket Launcher");
         assert_eq!(weapon_label("cis_weap_inf_rifle+Reflex Sight"), "Rifle");
         assert_eq!(weapon_label("pistol"), "Pistol");
+        assert_eq!(weapon_label("rep_weap_inf_thermaldetonator"), "Thermal Detonator");
+        assert_eq!(weapon_label("rep_weap_inf_fusioncutter"), "Fusion Cutter");
     }
 }
