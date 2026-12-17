@@ -67,11 +67,11 @@ unlock level.
 |---|---|---|
 | Optic | 12 | Millstop Reflex (2), Visiontech 2X (7), Kobra Red Dot (12), Quickdot LED (17), Axial Arms 3X (22), Sillix Holoscout (27), Microflex LED (32), Hawksmoor (37), Royal & Kross 4X (42), SUSAT Multizoom (47), Diamondback Reflex (52), AN/PVS-4 Thermal (55) |
 | Muzzle | 6 | Muzzle Brake 5.56 (3), Flashguard 5.56 (11), Suppressor (20), Infantry Compensator (29), SOCOM Eliminator (38), Agency Suppressor (46) |
-| Barrel | 6 | 11.8" Ranger (4), 12.5" Cavalry Lancer (13), 13.5" Reinforced Heavy (21), 13.7" Extended (30), 13.7" Takedown (39), 13.5" Task Force (39) |
+| Barrel | 6 | 11.8" Extended (4), 12.5" Cavalry Lancer (13), 13.5" Reinforced Heavy (21), 13.7" Ranger (30), 13.7" Takedown (39), 13.5" Task Force (48) |
 | Underbarrel | 6 | Foregrip (6), Infiltrator Grip (15), Patrol Grip (24), Bruiser Grip (33), Field Agent Grip (41), SFOD Speedgrip (50) |
 | Body | 6 | Steady Aim Laser (5), Mounted Flashlight (14), SOF Target Designator (23), SWAT 5mw Laser Sight (31), Tiger Team Spotlight (40), Ember Sighting Point (49) |
 | Stock | 6 | Tactical Stock (10), Wire Stock (19), Duster Stock (28), Buffer Tube (36), SAS Combat Stock (45), Raider Pad (54) |
-| Magazine | 6 | 40 Rnd (8), Jungle-Style Mag (16), 40 Rnd Speed Mag (25), STANAG 50 Rnd (34), SAS Mag Clamp (43), Salvo 50 Rnd Fast Mag (51) |
+| Magazine | 6 | 40 Rnd (8), Jungle-Style Mag (16), 35 Rnd Speed Mag (25), STANAG 50 Rnd (34), B-Ops Mini Clamp (43), Salvo 45 Rnd Fast Mag (51) |
 | Handle | 6 | Speed Tape (9), Dropshot Wrap (18), Field Tape (26), SASR Jungle Grip (35), Serpent Wrap (44), Airborne Elastic Wrap (53) |
 
 Effects come from the wiki pull. Final-patch example: XM4 Agency
@@ -82,6 +82,74 @@ The same attachment name can have different numbers on different guns
 (Agency Suppressor on the Stoner 63: +12% vertical recoil control, −30%
 range, −25% velocity). Always store effects per weapon, never per
 attachment.
+
+## Data status (2026-12-17 pull)
+
+`fetch_fandom.py` then `parse_fandom.py ~/cw_gunsmith_data --report`
+(225 pages; the wiki files weapons under per-class categories). Barrel
+and magazine names above are corrected to the wiki. Checks pass: XM4 has
+54 attachments (12/6/6/6/6/6/6/6), and both Agency Suppressor rows match.
+
+### Second pull: other sources (`fetch_extra.py`, merged by `merge_extra.py`)
+
+`fetch_extra.py` saves raw pages to `~/cw_gunsmith_data/extra/`;
+`parse_fandom.py` then merges them. The wiki wins when it has a value;
+every filled value records its source (`sources` on an attachment,
+`base_sources` on a gun's base) and a date flag.
+
+| Source | Result |
+|---|---|
+| XclusiveAce's sheet (Google Sheet CSV export) | **Worked.** Per-gun damage tiers, range bands, RPM, bullet velocity, mag and start ammo, move and ADS move speed, ADS time, sprint-to-fire, reload (full and "add"), hip spread, headshot multiplier. Its patch log runs to 2021-08-12, so values are tagged "patched to 2021-08-12"; Season 5-6 changes after that are unchecked. |
+| GameWith per-weapon pages (30 guns) | **Worked.** Unlock levels (incl. all optics) and attachment effects. Launch-era effects (e.g. Agency Suppressor -33% range) so they are used only where the wiki is blank, tagged `launch_era`. |
+| Wiki optic pages | In-game descriptions give each optic's zoom (1.25x to 4x, SUSAT 2-4x, thermal 2.3x). |
+| MP1st, games-guides.com | Fetched; copies of the sheet (MP1st is launch-era and incomplete), nothing new. |
+| tracker.gg, truegamedata.com | Blocked (403). Not retried. |
+
+Filled: 469 optic zooms, 323 unlock levels, 3 effect lists, base stats
+for 46 of the 54 weapons (394 values, all the guns the wiki lacked: M16,
+RPD, LW3 Tundra, Hauer 77, Gallo SA12, 1911, Diamatti, Magnum, Milano 821,
+Swiss K31, Pelington, M82, ZRG, Streetsweeper). Spot checks that agree in
+two sources: XM4 722 RPM and damage 30-28 (wiki and sheet), Stoner 63
+damage 38 and 722 RPM, XM4 and Stoner Agency Suppressor (wiki's final-patch
+-22%/-15% and -30%/-25%, not GameWith's launch -33%/-30%).
+
+Where the wiki and sheet disagree the wiki is kept and `--report` prints
+CONFLICT: TEC-9 (451 vs 652 RPM, 50 vs 41), Type 63 (327 vs 361 RPM),
+DMR 14 (361 vs 400), CARV.2 (540 vs 909, burst-rate), FARA 83 and AUG
+damage. Check these two against patch notes before use.
+
+Decisions (Jacob, 2026-12-17):
+
+- No unlock levels in this game: every attachment is open from the start.
+  The data keeps the `unlock` field for reference; the catalog and the
+  gunsmith ignore it.
+- Where sources disagree (TEC-9, Type 63, DMR 14, CARV.2, FARA 83, AUG),
+  the wiki wins for now. TrueGameData may be brought in later to validate.
+- Optics change zoom only, as Cold War's own gunsmith shows no other optic
+  stat. TrueGameData has no export, and no public source has optic
+  penalties, recoil patterns, sway or flinch.
+- Recoil, sway and flinch: each gun's base value is tuned by feel in
+  playtest (no public Cold War data); attachments scale it by the wiki's
+  exact percentages.
+
+Still missing (left null, nothing guessed):
+
+- Optic effects (ADS time penalty and the like): no source has them
+  (wiki and GameWith show none; tracker.gg and TrueGameData blocked).
+- Effects of 13 attachments the wiki has no table row for: C58 and EM2
+  Ultralight barrels, FFAR 1 / QBZ-83 / Pelington Duster Stock, LAPA
+  Salvo 45, CARV.2 Match Grade and Duster Pad, MG 82 Division, SOR Cut
+  Down and Match Grade, Pelington Raider Stock, AMP63 Chrome Lined (the
+  1911 Takedown is filled).
+- Base stats still null: UGR, TEC-9 (no ADS, move, range data), EM2,
+  Marshal, R1 Shadowhunter, Streetsweeper sprint-to-fire, headshot
+  multiplier for snipers and shotguns (one-shot damage), Cigma 2, RPG-7,
+  M79, Bow, Ballistic Knife, Tranquilizer Gun (specials and launchers: no
+  stat in any source).
+- Marshal (6 attachments) and UGR (1 magazine) are as the wiki lists them.
+- FFAR 1 SFOD Speedgrip has two rows (+15% / +12%); the parser takes the
+  first.
+- Season 5-6 patches after 2021-08-12 are not applied to sheet values.
 
 ## Blaster names
 
