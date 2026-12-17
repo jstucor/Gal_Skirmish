@@ -46,6 +46,9 @@ pub(super) struct RoundJob {
     pub campaign_index: Option<usize>,
     /// Active Galactic Conquest battle hand-off when launching a GC battle.
     pub gc_battle: Option<galactic::GcBattle>,
+    /// `[ours]` The local players' loadouts (`App::loadouts`): an Instant
+    /// Action Conquest row's battle builds them into classes.
+    pub loadouts: Vec<game::roster::loadout_catalog::SeatLoadouts>,
 }
 
 /// The CPU-only battle resources the event thread used to load after the
@@ -118,7 +121,7 @@ impl RoundJob {
                 Ok((setup, walk))
             }
             None => {
-                let setup = shell_setup(
+                let mut setup = shell_setup(
                     &self.missions_dir,
                     &self.assets_dir,
                     &self.name,
@@ -129,6 +132,9 @@ impl RoundJob {
                     self.seed,
                     self.difficulty,
                 )?;
+                if self.mode == "con" {
+                    setup.loadouts = self.loadouts.clone();
+                }
                 let walk = super::make_walk(scene, &setup)?;
                 Ok((setup, walk))
             }
@@ -276,6 +282,7 @@ mod tests {
             net,
             campaign_index: None,
             gc_battle: None,
+            loadouts: Vec::new(),
         }
     }
 

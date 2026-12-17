@@ -879,12 +879,18 @@ impl Sim {
             .map_or((table.len(), hero), |(len, hero)| {
                 (len, hero.map(usize::from))
             });
-        let ordinary = len - usize::from(hero.is_some());
-        let parts: f32 = (0..len).filter(|c| Some(*c) != hero).map(class_share).sum();
+        // `[ours]` A player's loadout class is never a bot's, and takes no
+        // part of the shares (`Sim::class_owner`).
+        let owned = |c: usize| self.class_owner(team, c).is_some();
+        let ordinary = (0..len).filter(|&c| Some(c) != hero && !owned(c)).count();
+        let parts: f32 = (0..len)
+            .filter(|&c| Some(c) != hero && !owned(c))
+            .map(class_share)
+            .sum();
         let floor = CLASS_FLOOR * cap / ordinary.max(1) as f32;
         (0..table.len())
             .map(|c| {
-                if c >= len || Some(c) == hero || !self.is_class_enabled(team, c) {
+                if c >= len || Some(c) == hero || owned(c) || !self.is_class_enabled(team, c) {
                     return 0.0;
                 }
                 let alive = self
@@ -1710,6 +1716,28 @@ impl Sim {
         self.class_enabled[t][class] = enabled;
     }
 
+    /// `[ours]` The player slot that owns `team`'s class `class` (a custom
+    /// loadout, [`crate::loadout`]); `None` for a class everyone may take.
+    pub fn class_owner(&self, team: u8, class: usize) -> Option<u8> {
+        self.class_owner[usize::from(team.min(1))]
+            .get(class)
+            .copied()
+            .flatten()
+    }
+
+    /// `[ours]` Append `class` to `team`'s table as player slot `owner`'s
+    /// own (a custom loadout): only that slot sees and takes it, and while
+    /// it has one, that slot takes no other class but the hero. Setup only,
+    /// before tick 0. Returns the class's index.
+    pub fn add_owned_class(&mut self, team: u8, class: crate::unit::UnitClass, owner: u8) -> usize {
+        let t = usize::from(team.min(1));
+        let n = self.classes[t].len();
+        self.class_owner[t].resize(n, None);
+        self.classes[t].push(class);
+        self.class_owner[t].push(Some(owner));
+        n
+    }
+
     pub fn set_ai_spawn_allowed(&mut self, team: u8, allow: bool) {
         self.ai_spawn_allowed[usize::from(team.min(1))] = allow;
     }
@@ -1729,6 +1757,17 @@ impl Sim {
             return false;
         }
         if self.hero_class(team).map(usize::from) != Some(class) {
+            // `[ours]` A loadout class is its owner's alone, and its owner
+            // takes no other ordinary class (`Sim::class_owner`).
+            let t = usize::from(team.min(1));
+            match self.class_owner(team, class) {
+                Some(owner) if usize::from(owner) != s => return false,
+                Some(_) => {}
+                None if self.class_owner[t].iter().any(|o| o.is_some_and(|o| usize::from(o) == s)) => {
+                    return false
+                }
+                None => {}
+            }
             // `[ours]` (2026-11-19): the hero's owner plays only the hero.
             return self.locked_hero_class(s, team).is_none();
         }

@@ -541,6 +541,39 @@ impl CampaignProgress {
     }
 }
 
+/// `[ours]` One army's saved loadouts (the loadout screen's tabs, by name,
+/// `crate::roster::loadout_catalog`) and the one worn.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct ArmyLoadouts {
+    /// The faction key: `rep`, `cis`, `imp`, `all`.
+    pub faction: String,
+    #[serde(default)]
+    pub selected: usize,
+    #[serde(default)]
+    pub list: Vec<crate::roster::loadout_catalog::NamedLoadout>,
+}
+
+impl Profile {
+    /// `faction`'s saved loadouts, made empty when it has none yet.
+    pub fn army_loadouts(&mut self, faction: &str) -> &mut ArmyLoadouts {
+        let i = match self
+            .loadouts
+            .iter()
+            .position(|a| a.faction.eq_ignore_ascii_case(faction))
+        {
+            Some(i) => i,
+            None => {
+                self.loadouts.push(ArmyLoadouts {
+                    faction: faction.to_ascii_lowercase(),
+                    ..Default::default()
+                });
+                self.loadouts.len() - 1
+            }
+        };
+        &mut self.loadouts[i]
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Profile {
     pub name: String,
@@ -548,6 +581,11 @@ pub struct Profile {
     pub career: Career,
     #[serde(default)]
     pub campaign: CampaignProgress,
+    /// `[ours]` The player's custom loadouts, per army (the loadout screen).
+    /// Left out of the file while empty, so a profile that never opened the
+    /// screen saves as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loadouts: Vec<ArmyLoadouts>,
     #[serde(skip)]
     slot: Option<store::Slot>,
     /// Issue #194: a splitscreen seat's profile ([`Store::bind`],

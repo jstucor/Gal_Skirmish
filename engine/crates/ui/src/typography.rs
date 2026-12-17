@@ -161,14 +161,24 @@ pub const READOUT: TextStyle = TextStyle {
     ..SMALL
 };
 
+/// `[ours]` A small tag under a list row: the loadout gunsmith's "+Range"
+/// / "-Aim Speed" effects (the maintainer, 2026-12-16: LIST read too big
+/// there). The tiny set, two thirds of LIST.
+pub const TAG: TextStyle = TextStyle {
+    size: 10.0,
+    line: 10.0,
+    ..TINY
+};
+
 /// Every role, for the tests and the egui fonts.
-pub const ROLES: [(&str, TextStyle); 6] = [
+pub const ROLES: [(&str, TextStyle); 7] = [
     ("TITLE", TITLE),
     ("ITEM", ITEM),
     ("HELP", HELP),
     ("BODY", BODY),
     ("LIST", LIST),
     ("READOUT", READOUT),
+    ("TAG", TAG),
 ];
 
 /// A colour role: display RGB 0..255 and alpha.
@@ -216,6 +226,14 @@ pub mod tint {
     pub const TEAMS: [Tint; 2] = [([242.0, 100.0, 40.0], 1.0), ([80.0, 220.0, 90.0], 1.0)];
     /// The grey of a dimmed label.
     pub const DIMMED_GREY: f32 = 110.0;
+    /// `[ours]` The loadout screen (Strike Team / Conquest): the cursor's
+    /// holo amber, a stat an attachment improves or worsens, and the two
+    /// sides' accents. Approved mockup, 2026-12-16.
+    pub const LOADOUT_ACCENT: Tint = ([242.0, 179.0, 61.0], 1.0);
+    pub const LOADOUT_GOOD: Tint = ([127.0, 209.0, 139.0], 1.0);
+    pub const LOADOUT_BAD: Tint = ([226.0, 104.0, 90.0], 1.0);
+    pub const LOADOUT_DIM: Tint = ([147.0, 161.0, 171.0], 1.0);
+    pub const LOADOUT_SIDES: [Tint; 2] = [([62.0, 124.0, 198.0], 1.0), ([196.0, 136.0, 62.0], 1.0)];
 }
 
 /// A stack row's bar height and the pitch between rows (the large set's 22

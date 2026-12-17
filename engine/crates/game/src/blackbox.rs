@@ -559,6 +559,11 @@ pub struct Meta {
     /// The sim team (0 or 1) the player's army sits on.
     #[serde(default)]
     pub player_team: u8,
+    /// `[ours]` The local players' custom loadouts this battle was built
+    /// with (`docs/loadout-sync.md`), one line per player and army; absent
+    /// for a stock battle.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loadouts: Vec<String>,
     /// The checkout's HEAD when the battle started, and whether tracked
     /// files were modified then. NOT the binary: see `build_commit`.
     pub commit: String,
@@ -645,6 +650,7 @@ impl Meta {
             difficulty: difficulty.to_owned(),
             mission: String::new(),
             player_team: 0,
+            loadouts: Vec::new(),
             commit: checkout().commit.clone(),
             dirty: checkout().dirty,
             build_commit: env!("OPENBF_BUILD_COMMIT").to_owned(),
@@ -2328,6 +2334,7 @@ mod tests {
             difficulty: "Normal".into(),
             mission: "testmap_con.ron".into(),
             player_team: 0,
+            loadouts: Vec::new(),
             commit: "abc123".into(),
             dirty: true,
             build_commit: "def456".into(),

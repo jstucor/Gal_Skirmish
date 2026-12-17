@@ -187,6 +187,7 @@ fn setup_for(
             session.ass_score.max(0) as u32
         },
         gc: None,
+        loadouts: Vec::new(),
     };
     Ok(setup)
 }
@@ -304,6 +305,7 @@ pub(super) fn campaign_setup(
         opening_humans: [0; 2],
         score_limit: 0,
         gc: None,
+        loadouts: Vec::new(),
     })
 }
 

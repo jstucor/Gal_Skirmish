@@ -39,6 +39,7 @@ fn walk_for(map: &str, mode: &str) -> WalkSim {
         dlc_heroes: false,
         netplay_rows: false,
         opening_humans: [0; 2],
+        loadouts: Vec::new(),
     };
     make_walk(&scene, &setup).unwrap()
 }

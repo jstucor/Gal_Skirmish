@@ -1025,6 +1025,11 @@ struct BattleSetup {
     score_limit: u32,
     /// Galactic Conquest round configuration (`None` for Instant Action / Campaign).
     gc: Option<game::gc_battle::GcRound>,
+    /// `[ours]` The local players' custom loadouts (Instant Action
+    /// Conquest, `docs/loadout-sync.md`): each becomes a class only its
+    /// player takes (`game::roster::loadout_catalog::install`). Empty: the
+    /// stock class tables, exactly as before.
+    loadouts: Vec<game::roster::loadout_catalog::SeatLoadouts>,
 }
 
 /// A path's last component as text.
@@ -1112,6 +1117,7 @@ impl BattleSetup {
                     .unwrap_or_else(|| PathBuf::from("classes"))
             }),
             gc: None,
+            loadouts: Vec::new(),
         })
     }
 }

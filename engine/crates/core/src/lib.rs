@@ -29,6 +29,7 @@ pub mod hero_weapon;
 pub mod impact;
 pub mod laser;
 pub mod lcg;
+pub mod loadout;
 pub mod mine;
 pub mod missile;
 pub mod music;

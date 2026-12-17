@@ -4413,6 +4413,8 @@ dependencies = [
  "egui-winit",
  "glam",
  "manifest",
+ "png 0.17.16",
+ "pollster",
  "wgpu",
  "winit",
 ]

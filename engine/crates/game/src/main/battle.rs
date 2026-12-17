@@ -235,6 +235,18 @@ fn team_templates(
                     visuals.push(game::walk::ClassVisual::from_roster_with_held(c));
                 }
                 sim.classes[team] = table;
+                // `[ours]` The local players' loadouts for this army, each a
+                // class only its player takes (`docs/loadout-sync.md` §4).
+                if !b.loadouts.is_empty() {
+                    game::roster::loadout_catalog::install(
+                        sim,
+                        &r,
+                        &names,
+                        team as u8,
+                        &b.loadouts,
+                        &mut visuals,
+                    );
+                }
                 let idx = team;
                 team += 1;
                 let mut tmpl =
@@ -1865,6 +1877,7 @@ mod tests {
             opening_humans: [0; 2],
             score_limit: core::sim::deathmatch::ASSAULT_SCORE_LIMIT,
             gc: None,
+            loadouts: Vec::new(),
         };
         let mut walk = make_walk(&scene, &setup).unwrap();
         assert_eq!(walk.vehicle_classes, ["fixture_dish"]);
@@ -1931,6 +1944,7 @@ mod tests {
             opening_humans: [0; 2],
             score_limit: core::sim::deathmatch::ASSAULT_SCORE_LIMIT,
             gc: None,
+            loadouts: Vec::new(),
         };
         // Resolve missions independently of the bake location.
         setup.mission = Some(
@@ -2094,6 +2108,7 @@ mod tests {
                 opening_humans: [0; 2],
                 score_limit: core::sim::deathmatch::ASSAULT_SCORE_LIMIT,
                 gc: None,
+                loadouts: Vec::new(),
             };
             walks.push(make_walk(&scene, &setup).unwrap());
         }

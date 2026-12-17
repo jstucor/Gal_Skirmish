@@ -556,6 +556,15 @@ impl<Id: Copy + PartialEq> Party<Id> {
         self.owners.count()
     }
 
+    /// Seat `i`'s Ready profile, to change (the loadout screen keeps its
+    /// player's loadouts in it).
+    pub fn ready_profile_mut(&mut self, i: usize) -> Option<&mut Profile> {
+        match self.profiles.get_mut(i)? {
+            SeatProfile::Ready(p) => Some(p),
+            _ => None,
+        }
+    }
+
     /// Seat `i`'s profile.
     pub fn profile(&self, i: usize) -> &SeatProfile {
         &self.profiles[i.min(input::owners::MAX_LOCAL_PLAYERS - 1)]

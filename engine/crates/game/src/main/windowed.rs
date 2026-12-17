@@ -197,6 +197,7 @@ fn start_blackbox(
     );
     meta.mission = setup.mission_file.clone().unwrap_or_default();
     meta.player_team = setup.player_team;
+    meta.loadouts = loadout_lines(setup);
     let dir = game::blackbox::default_dir();
     println!("blackbox: on, F9 writes {}/last.json", dir.display());
     let mut bb = BlackBox::start(true, meta, walk, scene.collision_body_labels(), dir)?;
@@ -208,6 +209,19 @@ fn start_blackbox(
         bb.sound_names(game::event_sounds::sound_names(&scene.dir, walk), root);
     }
     Some(bb)
+}
+
+/// `[ours]` The battle's custom loadouts as the black box header lists them.
+fn loadout_lines(setup: &BattleSetup) -> Vec<String> {
+    setup
+        .loadouts
+        .iter()
+        .flat_map(|s| {
+            s.armies
+                .iter()
+                .map(move |(army, l)| format!("slot {} {army}: {l:?}", s.slot))
+        })
+        .collect()
 }
 
 /// The match log for the battle about to start (card DPRX,
@@ -235,6 +249,7 @@ fn start_matchlog(
     );
     meta.mission = setup.mission_file.clone().unwrap_or_default();
     meta.player_team = setup.player_team;
+    meta.loadouts = loadout_lines(setup);
     let cw = walk
         .teams
         .iter()
@@ -678,6 +693,17 @@ struct App {
     /// order), the row in play and the session options it launched with.
     playlist: std::collections::VecDeque<ui::shell::Launch>,
     current: Option<ui::shell::Launch>,
+    /// `[ours]` The local players' loadouts the loadout screen sent with
+    /// this playlist (`front::loadout`): each Conquest row's battle builds
+    /// them into classes. Empty for every other launch.
+    loadouts: Vec<game::roster::loadout_catalog::SeatLoadouts>,
+    /// The loadout screen's Deploy: the playlist to start with them, taken
+    /// once the shell frame has put its state back.
+    pending_loadout_launch: Option<(
+        Vec<ui::shell::Launch>,
+        ui::shell::SessionOptions,
+        Vec<game::roster::loadout_catalog::SeatLoadouts>,
+    )>,
     /// Active mission index in `ui::campaign::RISE_OF_THE_EMPIRE`.
     active_campaign: Option<usize>,
     /// Active Galactic Conquest session (persists across GC battles).
@@ -1118,6 +1144,8 @@ impl App {
             map: None,
             screen: Screen::Shell,
             playlist: std::collections::VecDeque::new(),
+            loadouts: Vec::new(),
+            pending_loadout_launch: None,
             current: None,
             active_campaign: None,
             active_gc: None,
@@ -1692,6 +1720,7 @@ impl App {
                 .active_gc_round
                 .as_ref()
                 .and_then(|_| self.active_gc.as_ref().and_then(|gc| gc.next_battle())),
+            loadouts: self.loadouts.clone(),
         }
     }
 
@@ -2417,7 +2446,13 @@ impl App {
                 &self.session,
                 42u32.wrapping_add(self.profile.career.rounds),
                 self.profile.settings.difficulty,
-            ),
+            )
+            .map(|mut setup| {
+                if self.mode == "con" {
+                    setup.loadouts = self.loadouts.clone();
+                }
+                setup
+            }),
         }
     }
 
@@ -3282,6 +3317,7 @@ fn shell_app(
         opening_humans: [0; 2],
         score_limit: core::sim::deathmatch::ASSAULT_SCORE_LIMIT,
         gc: None,
+        loadouts: Vec::new(),
     };
     let autopilot = game::dev::on() && std::env::var("OPENBF_AUTOPILOT").is_ok_and(|v| v == "1");
     let quit_at = quit_at();

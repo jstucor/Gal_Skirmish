@@ -590,6 +590,9 @@ fn header(snap: &Snapshot) -> String {
             h.meta.player_team + 1
         );
     }
+    for l in &h.meta.loadouts {
+        let _ = writeln!(s, "  loadout {l}");
+    }
     let _ = writeln!(
         s,
         "  tick {} ({:.1} s)  window {}x{}  {:.0} fps (frame mean {:.1} / p99 {:.1} / max {:.1} ms)  human #{}  ring {:.2} MB",

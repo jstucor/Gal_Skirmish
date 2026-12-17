@@ -1987,6 +1987,7 @@ impl FactionRoster {
     }
 }
 
+pub mod loadout_catalog;
 mod weapon_db;
 pub use weapon_db::*;
 mod looks;

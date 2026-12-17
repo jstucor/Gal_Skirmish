@@ -47,6 +47,7 @@ fn load_from(
         dlc_heroes: false,
         netplay_rows: false,
         opening_humans: [0; 2],
+        loadouts: Vec::new(),
     };
     make_walk(&scene, &setup).expect("ordinary Conquest fixture")
 }
@@ -94,6 +95,7 @@ fn kth_walk(mode: &str) -> (game::assets::Scene, WalkSim) {
         dlc_heroes: false,
         netplay_rows: false,
         opening_humans: [0; 2],
+        loadouts: Vec::new(),
     };
     let walk = make_walk(&scene, &setup).unwrap();
     (scene, walk)
