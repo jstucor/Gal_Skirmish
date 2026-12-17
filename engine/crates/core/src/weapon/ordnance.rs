@@ -102,6 +102,13 @@ pub struct OrdnanceClass {
 /// pre-change branch (analysis/plan/FEATURE_SET.md, Combat).
 pub const BOLT_REACH: f32 = 200.0;
 
+/// OURS (the maintainer, 2026-12-16: bolts "more like COD"): the speed a
+/// soldier's blaster bolt flies at ([`super::WeaponClass::cod_bolts`]), m/s:
+/// four times the disc's 160, near a rifle bullet's in Call of Duty, so a
+/// bolt is on a target at 50 m in under a tenth of a second.
+/// PROVISIONAL; measure: playtest against strafing soldiers at 20-100 m.
+pub const COD_BOLT_SPEED: f32 = 640.0;
+
 impl Default for OrdnanceClass {
     fn default() -> Self {
         Self {

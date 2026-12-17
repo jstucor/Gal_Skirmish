@@ -1149,7 +1149,13 @@ impl Sim {
         // A sniper rifle's curve (issue #164) and a lengthened blaster's
         // (`WeaponClass::give_bolt_assist`); 1 for any other weapon.
         intensity *= weapon.assist_range_scale((center - eye).length());
-        aim_assist::apply(dt, &mut sticks, &env, &mut st, intensity);
+        // OURS (2026-12-16): our game's COD-style assist, not the PS2's
+        // pull (`Sim::cod_assist`, `aim_assist::apply_cod`).
+        if self.cod_assist {
+            aim_assist::apply_cod(&mut sticks, &env, &mut st, intensity);
+        } else {
+            aim_assist::apply(dt, &mut sticks, &env, &mut st, intensity);
+        }
         let out = if intensity <= 0.0 {
             *pad
         } else {

@@ -179,6 +179,7 @@ impl Sim {
             rescue_off,
             prone_off,
             blaster_recoil,
+            cod_assist,
             // weapons, classes, modes
             weapon_classes,
             classes,
@@ -274,6 +275,9 @@ impl Sim {
             }
             if *blaster_recoil {
                 f.eat(b"BLASTER_RECOIL");
+            }
+            if *cod_assist {
+                f.eat(b"COD_ASSIST");
             }
         });
         group("weapons", &mut |f| f.debug_sim(weapon_classes));

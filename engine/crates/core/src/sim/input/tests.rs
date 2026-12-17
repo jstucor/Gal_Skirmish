@@ -1473,3 +1473,21 @@ fn zero_intensity_and_sniper_range_fringe_preserve_the_pad_exactly() {
         }
     }
 }
+
+/// OURS (2026-12-16): with our game's COD assist (`Sim::cod_assist`) a
+/// player holding still and firing at a target beside his reticle is not
+/// pulled onto it: the PS2's pull is gone, only the slowdown and a follow
+/// while he steers are left.
+#[test]
+fn cod_assist_does_not_pull_a_still_stick() {
+    let mut s = Sim::empty(11);
+    s.cod_assist = true;
+    let p = s.spawn(&UnitSpec::player(0, Vec3::ZERO)).unwrap();
+    s.spawn(&UnitSpec::trooper(1, Vec3::new(0.4, 0.0, -20.0)))
+        .unwrap();
+    for _ in 0..30 {
+        s.step(&[fire()]);
+    }
+    assert!(s.magnet[0].is_some(), "magnet acquired in the cone");
+    assert_eq!(s.unit(p).unwrap().soldier.yaw, 0.0);
+}
