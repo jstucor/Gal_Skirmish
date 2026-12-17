@@ -133,6 +133,16 @@ None of these has been tried in OpenBF yet. Drop each into `openbf_data/mods/` a
 
 Test the Classic Battlefront XL pack first as the safest large map, then Battles of the Storm as the biggest.
 
+## Asset sources
+
+Mods whose assets we plan to use later. Check each mod's permissions
+before using its files, credit the authors, and keep the assets out of
+Git (AGENTS.md).
+
+| Mod | Link | For |
+|---|---|---|
+| HD Graphics Mod | https://www.moddb.com/mods/hd-graphics-mod | Higher-resolution textures and models (saved 2026-12-17) |
+
 ## Cut from earlier plans
 
 - Zombie mode attempts: removed.
