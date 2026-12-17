@@ -16,9 +16,10 @@ Rules (Jacob, 2026-12-17):
   KSP 45, Diamatti), on the Republic and the CIS. The Empire and the Rebels
   take more SMGs instead.
 
-It feeds the loadout catalog (`core/src/loadout.rs`). It is a reference for
-feel, not a source of numbers. Tune from the ODFs and playtest; never copy
-Cold War stats into the game.
+It feeds the loadout catalog (`core/src/loadout.rs`). Each blaster takes
+its Cold War gun's exact final-patch numbers and gunsmith (Jacob,
+2026-12-17, superseding the earlier "feel only" rule): see
+[cw-gunsmith.md](cw-gunsmith.md).
 
 **Source** column: **Stock** means shipped with BF2 (2005), with its ODF.
 **Our mod** means the roster-overhaul weapons in Jacob's mod folder (real
