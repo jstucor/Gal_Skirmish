@@ -81,6 +81,7 @@ fn building_half(damage: f32) -> DamageDesc {
     let mut scales = [1.0; 7];
     scales[HealthType::Building as usize] = 0.5;
     DamageDesc {
+        cold_war: false,
         damage,
         scales,
         shield_scale: 1.0,

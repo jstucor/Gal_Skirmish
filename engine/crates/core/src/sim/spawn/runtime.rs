@@ -661,6 +661,7 @@ impl Sim {
             None => 1,
         };
         let mut unit = spec.build(gen, &self.weapon_classes);
+        self.apply_cold_war_scale(&mut unit);
         self.apply_soldier_spawn_bonuses(&mut unit);
         if self.weapon_classes[unit.weapon_class].saber.is_some()
             || unit
@@ -1391,6 +1392,7 @@ impl Sim {
     fn replace_unit_life(&mut self, i: usize, spec: UnitSpec, placement: Option<Vec3>, gen: u32) {
         let old = self.handle(i);
         let mut unit = spec.build(gen, &self.weapon_classes);
+        self.apply_cold_war_scale(&mut unit);
         self.apply_soldier_spawn_bonuses(&mut unit);
         // An AI respawn re-derives the tier's skill (D2): a difficulty change
         // between deaths reaches the bot at its next life, and a bot never
@@ -1735,6 +1737,9 @@ impl Sim {
         self.class_owner[t].resize(n, None);
         self.classes[t].push(class);
         self.class_owner[t].push(Some(owner));
+        if self.cold_war_hp {
+            self.cold_war_class(t as u8, n);
+        }
         n
     }
 

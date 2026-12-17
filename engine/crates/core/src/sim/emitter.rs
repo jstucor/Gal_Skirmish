@@ -117,6 +117,7 @@ impl Sim {
             };
             if hit.damage > 0.0 && !stopped {
                 let desc = DamageDesc {
+                    cold_war: false,
                     damage: hit.damage,
                     scales,
                     shield_scale,

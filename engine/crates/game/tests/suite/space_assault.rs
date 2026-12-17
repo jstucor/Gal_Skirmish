@@ -117,6 +117,7 @@ impl Battle {
         let health = self.sim.stations[usize::from(s)].health;
         self.sim.stations[usize::from(s)].health.shield = 0.0;
         let desc = DamageDesc {
+            cold_war: false,
             damage: health.cur * 2.0 + 1.0,
             scales: [1.0; 7],
             shield_scale: 0.0,

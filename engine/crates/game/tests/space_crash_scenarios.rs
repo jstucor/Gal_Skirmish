@@ -433,6 +433,7 @@ fn blackbox_phase_progression_camera_detach_and_death_view_hold() {
     walk.sim.damage_vehicle(
         vh,
         &DamageDesc {
+            cold_war: false,
             damage: 2000.0,
             scales: [1.0; 7],
             shield_scale: 1.0,

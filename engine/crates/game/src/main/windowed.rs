@@ -2318,6 +2318,7 @@ impl App {
             walk.sim.blaster_recoil = true;
             // `[ours]` COD-fast bolts and COD-style aim assist (`Sim::cod_feel`).
             walk.sim.cod_feel();
+            walk.sim.cold_war_health();
         }
         println!(
             "loading: event_thread walk_ms={walk_ms:.3} cpu_resources_ms={cpu_ms:.3} \

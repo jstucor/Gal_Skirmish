@@ -825,6 +825,7 @@ fn baked_frigates_break_into_their_hull_pieces_for_eight_seconds_on_all_six_maps
                 .unwrap();
             let before = sim.space_assault.as_ref().unwrap().points;
             let desc = core::weapon::DamageDesc {
+                cold_war: false,
                 damage: class.max_health - 1.0,
                 scales: [1.0; 7],
                 shield_scale: 1.0,

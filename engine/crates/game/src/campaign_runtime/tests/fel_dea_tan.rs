@@ -257,6 +257,7 @@ fn tan1g_c_opening_blastdoor_blows_up_and_clears_collision_after_spawn() {
 
     // Gunfire must not destroy a zero-MaxHealth scripted prop.
     let desc = core::weapon::DamageDesc {
+        cold_war: false,
         damage: 500.0,
         scales: [1.0; 7],
         shield_scale: 1.0,

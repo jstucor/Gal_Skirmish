@@ -97,6 +97,7 @@ impl Sim {
             .find(|&i| !self.units[i].alive && !held(i) && self.units[i].respawn_at.is_none());
         let gen = free.map_or(1, |i| self.units[i].gen + 1);
         let mut unit = spec.build(gen, &self.weapon_classes);
+        self.apply_cold_war_scale(&mut unit);
         if self.weapon_classes[unit.weapon_class].saber.is_some()
             || unit
                 .held

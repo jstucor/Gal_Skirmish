@@ -60,6 +60,7 @@ impl DamageRegion {
 
     fn desc(&self) -> DamageDesc {
         DamageDesc {
+            cold_war: false,
             damage: self.rate * crate::TICK_DT,
             scales: self.scales,
             shield_scale: 0.0,

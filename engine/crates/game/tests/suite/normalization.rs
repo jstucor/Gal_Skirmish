@@ -88,6 +88,7 @@ pub(super) fn desc(db: &ClassDb, class: &str) -> DamageDesc {
     let o = OrdnanceClass::from_props(&src);
     let emitter = db.engine_base(class) == Some("emitterordnance") && !db.is_bf2();
     DamageDesc {
+        cold_war: false,
         damage: o.max_damage,
         scales: if emitter { [1.0; 7] } else { o.scales },
         shield_scale: if emitter { 1.0 } else { o.shield_scale },

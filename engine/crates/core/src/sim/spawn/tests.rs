@@ -1567,3 +1567,106 @@ fn a_loadout_class_is_its_owners_alone_and_never_a_bots() {
     // The other team's table is untouched.
     assert_eq!(s.class_owner(1, 0), None);
 }
+
+/// A soldier of team 0's class `c`, standing at the origin.
+fn cw_soldier(s: &mut Sim, c: usize) -> crate::unit::UnitHandle {
+    let spec = s.classes[0][c].spec(
+        0,
+        Vec3::new(0.0, 0.0, 5.0),
+        0.0,
+        crate::unit::Controller::Idle,
+        c as u8,
+        0,
+    );
+    s.spawn(&spec).expect("spawn")
+}
+
+fn cw_desc(damage: f32, cold_war: bool) -> crate::weapon::DamageDesc {
+    crate::weapon::DamageDesc {
+        damage,
+        scales: [1.0; 7],
+        shield_scale: 1.0,
+        cold_war,
+    }
+}
+
+/// `[ours]` `Sim::cold_war_health`: a soldier class ends with Cold War's 150,
+/// a hero class (and a vehicle-typed one) keeps its own, and a class added
+/// later by `add_owned_class` is cut too.
+#[test]
+fn cold_war_health_cuts_soldiers_but_not_heroes() {
+    let mut s = class_sim(vec![class_w(0, None, 0), class_w(0, None, 0)]);
+    s.classes[0][1].max_health = 700.0;
+    let mut veh = class_w(0, None, 0);
+    veh.health_type = crate::weapon::HealthType::Vehicle;
+    s.classes[0].push(veh);
+    s.heroes = Some(crate::sim::heroes::Heroes::new([Some(1), None]));
+    s.cold_war_health();
+    s.cold_war_health(); // idempotent
+    assert_eq!(s.classes[0][0].max_health, crate::sim::state::COLD_WAR_HEALTH);
+    assert_eq!(s.classes[0][1].max_health, 700.0);
+    assert_eq!(s.classes[0][2].max_health, 300.0);
+    let late = s.add_owned_class(0, class_w(0, None, 0), 1);
+    assert_eq!(s.classes[0][late].max_health, 150.0);
+    let a = cw_soldier(&mut s, 0);
+    let h = s.unit(a).unwrap().health;
+    assert_eq!((h.max, h.cur, h.incoming), (150.0, 150.0, 0.5));
+    let b = cw_soldier(&mut s, 1);
+    let h = s.unit(b).unwrap().health;
+    assert_eq!((h.max, h.incoming), (700.0, 1.0));
+}
+
+/// `[ours]` A BF2 source kills the cut soldier in as many hits as it killed
+/// the 300-health one; a `cold_war` source's 30 takes 30 of the 150.
+#[test]
+fn bf2_damage_kills_as_before_and_cold_war_damage_is_exact() {
+    let mut s = class_sim(vec![class_w(0, None, 0)]);
+    s.cold_war_health();
+    let a = cw_soldier(&mut s, 0);
+    let ff = s.friendly_fire_scale;
+    let hits = |s: &mut Sim, desc: &crate::weapon::DamageDesc| {
+        let h = &mut s.unit_mut(a).unwrap().health;
+        h.cur = h.max;
+        let mut n = 0;
+        while h.alive() {
+            h.take_damage(desc, 1.0, false, ff);
+            n += 1;
+        }
+        n
+    };
+    assert_eq!(hits(&mut s, &cw_desc(30.0, false)), 10); // 300 / 30
+    assert_eq!(hits(&mut s, &cw_desc(100.0, false)), 3); // ceil(300 / 100)
+    assert_eq!(hits(&mut s, &cw_desc(30.0, true)), 5); // 150 / 30
+    let h = &mut s.unit_mut(a).unwrap().health;
+    h.cur = h.max;
+    assert_eq!(h.take_damage(&cw_desc(30.0, true), 1.0, false, ff), 30.0);
+    assert_eq!(h.cur, 120.0);
+    let h = &mut s.unit_mut(a).unwrap().health;
+    h.cur = h.max;
+    assert_eq!(h.take_damage(&cw_desc(30.0, false), 1.0, false, ff), 15.0);
+}
+
+/// `[ours]` An explosion keeps its BF2 size unless its class is `cold_war`,
+/// and a vehicle's health is never rescaled.
+#[test]
+fn explosions_follow_the_flag_and_vehicles_are_unscaled() {
+    let blast = |cold_war| crate::weapon::ExplosionClass {
+        cold_war,
+        damage: 100.0,
+        damage_outer: 20.0,
+        ..Default::default()
+    };
+    let mut s = class_sim(vec![class_w(0, None, 0)]);
+    s.cold_war_health();
+    let a = cw_soldier(&mut s, 0);
+    let at = s.unit(a).unwrap().soldier.pos;
+    s.explode(&blast(false), at, None, Some(1));
+    let bf2 = 150.0 - s.unit(a).unwrap().health.cur;
+    s.unit_mut(a).unwrap().health.cur = 150.0;
+    s.explode(&blast(true), at, None, Some(1));
+    let cw = 150.0 - s.unit(a).unwrap().health.cur;
+    assert!(bf2 > 0.0 && (cw - 2.0 * bf2).abs() < 1.0e-3, "{bf2} {cw}");
+    let mut v = crate::weapon::Health::new(1000.0, crate::weapon::HealthType::Vehicle);
+    assert_eq!(v.incoming, 1.0);
+    assert_eq!(v.take_damage(&cw_desc(30.0, false), 1.0, false, 1.0), 30.0);
+}

@@ -80,6 +80,7 @@ fn test_station(sim: &mut Sim, health: f32, team: u8) -> u16 {
 
 fn damage_desc(damage: f32) -> DamageDesc {
     DamageDesc {
+        cold_war: false,
         damage,
         shield_scale: 1.0,
         scales: [1.0; 7],

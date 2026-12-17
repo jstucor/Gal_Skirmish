@@ -36,6 +36,7 @@ impl Sim {
             let u = &mut self.units[i];
             let damage = u.health.take_damage(
                 &DamageDesc {
+                    cold_war: false,
                     damage: 30.0,
                     scales: [1.0; 7],
                     shield_scale: 1.0,

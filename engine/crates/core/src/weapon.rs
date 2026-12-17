@@ -222,6 +222,13 @@ impl Secondary {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WeaponClass {
     pub name: String,
+    /// `[ours]` This weapon deals Cold War's own damage numbers: its bolts
+    /// and blasts are not rescaled for a soldier's Cold War health
+    /// ([`crate::sim::Sim::cold_war_health`]). Set it with
+    /// [`WeaponClass::set_cold_war`], which marks the ordnance, its explosion
+    /// and every stage too. Default false: BF2 damage. replace: the loadout
+    /// catalog marks every Cold War-mapped gun.
+    pub cold_war: bool,
     /// 0 = infinite (RoundsPerClip < 1).
     pub rounds_per_clip: u32,
     pub ammo_per_shot: u32,
@@ -553,6 +560,7 @@ impl Default for WeaponClass {
     fn default() -> Self {
         Self {
             name: String::new(),
+            cold_war: false,
             rounds_per_clip: 0,
             ammo_per_shot: 1,
             reload_time: 0.01,
