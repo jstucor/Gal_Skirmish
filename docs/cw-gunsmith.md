@@ -118,13 +118,18 @@ CONFLICT: TEC-9 (451 vs 652 RPM, 50 vs 41), Type 63 (327 vs 361 RPM),
 DMR 14 (361 vs 400), CARV.2 (540 vs 909, burst-rate), FARA 83 and AUG
 damage. Check these two against patch notes before use.
 
+Decisions (Jacob, 2026-12-17):
+
+- No unlock levels in this game: every attachment is open from the start.
+  The data keeps the `unlock` field for reference; the catalog and the
+  gunsmith ignore it.
+- Where sources disagree (TEC-9, Type 63, DMR 14, CARV.2, FARA 83, AUG),
+  the wiki wins for now. TrueGameData may be brought in later to validate.
+
 Still missing (left null, nothing guessed):
 
 - Optic effects (ADS time penalty and the like): no source has them
   (wiki and GameWith show none; tracker.gg and TrueGameData blocked).
-- About 219 unlock levels, nearly all optics and rows of guns GameWith
-  has no page for (C58, EM2, FARA 83, Grav, Vargo 52, OTs 9, LAPA, LC10,
-  PPSh-41, TEC-9, UGR, CARV.2, MG 82, Swiss K31, ZRG, Marshal, AMP63, ...).
 - Effects of 13 attachments the wiki has no table row for: C58 and EM2
   Ultralight barrels, FFAR 1 / QBZ-83 / Pelington Duster Stock, LAPA
   Salvo 45, CARV.2 Match Grade and Duster Pad, MG 82 Division, SOR Cut
