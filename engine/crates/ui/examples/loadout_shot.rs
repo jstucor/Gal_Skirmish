@@ -2,8 +2,8 @@
 //!
 //!     cargo run -p ui --example loadout_shot -- [OUT_DIR] [WIDTH] [HEIGHT]
 //!
-//! Writes `loadout.png` and `gunsmith.png` (the sample Breacher,
-//! `ui::loadout::sample`). Without a bake the menu face is not installed,
+//! Writes `loadout.png`, `gunsmith.png`, `gunsmith_scrolled.png` and
+//! `gunsmith_empty.png` (the sample Breacher, `ui::loadout::sample`). Without a bake the menu face is not installed,
 //! so egui's own face stands in at the same sizes (`typography::egui_font`);
 //! in the game the screen draws in the shell's BF2 font.
 
@@ -50,8 +50,32 @@ fn main() {
     let view = texture.create_view(&Default::default());
     let mut overlay = ui::overlay::EguiOverlay::headless(&device, format);
 
-    for (name, gunsmith) in [("loadout", false), ("gunsmith", true)] {
-        let model = ui::loadout::sample(gunsmith);
+    // The gunsmith on a weapon with all 54 attachments: the first optic
+    // list, the 12th option scrolled to with a refusal note, and the empty
+    // Barrel category.
+    let smith = |f: &dyn Fn(&mut ui::loadout::Gunsmith)| {
+        let mut m = ui::loadout::sample(true);
+        f(m.gunsmith.as_mut().unwrap());
+        m
+    };
+    let shots = [
+        ("loadout", ui::loadout::sample(false)),
+        ("gunsmith", ui::loadout::sample(true)),
+        (
+            "gunsmith_scrolled",
+            smith(&|g| {
+                g.cursor = 11;
+                g.note = "5 attachments max - remove one first".into();
+            }),
+        ),
+        (
+            "gunsmith_empty",
+            smith(&|g| {
+                (g.slot, g.options, g.cursor) = (2, Vec::new(), 0);
+            }),
+        ),
+    ];
+    for (name, model) in shots {
         let frame =
             overlay.begin_headless([w, h], 1.0, |ctx| ui::loadout::draw_loadout(ctx, &model));
         eprintln!("{name}: ui laid out");

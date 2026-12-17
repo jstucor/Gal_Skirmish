@@ -8,7 +8,10 @@ use crate::profile::{ArmyLoadouts, Profile};
 use crate::roster::loadout_catalog::{
     NamedLoadout, SeatLoadouts, SideCatalog, SAVED_LOADOUTS,
 };
-use core::loadout::{Armed, AttachSlot, Loadout, WeaponMods, WeaponRole, PASSIVES};
+use core::loadout::{
+    Armed, AttachSlot, Loadout, WeaponMods, WeaponRole, PASSIVES,
+    PRIMARY_ATTACHMENTS, SECONDARY_ATTACHMENTS,
+};
 use core::weapon::WeaponClass;
 use ui::loadout::{
     AttachmentOption, Gunsmith, GunsmithSlot, LoadoutAction, LoadoutInput, LoadoutScreen, Picker,
@@ -57,6 +60,8 @@ struct SmithState {
     row: usize,
     slot: usize,
     cursor: usize,
+    /// The last refusal ("5 attachments max"), shown until the next move.
+    note: String,
 }
 
 /// One player's loadout screen.
@@ -177,6 +182,9 @@ impl LoadoutMenu {
             p.cursor = k.cursor;
         }
         if let (Some(s), Some(g)) = (self.smith.as_mut(), m.gunsmith.as_ref()) {
+            if (s.slot, s.cursor) != (g.slot, g.cursor) {
+                s.note.clear();
+            }
             s.slot = g.slot;
             s.cursor = g.cursor;
         }
@@ -189,7 +197,17 @@ impl LoadoutMenu {
                         row,
                         slot: 0,
                         cursor: 0,
+                        note: String::new(),
                     });
+                    // Open on the first category with something to fit.
+                    let first = self
+                        .smith_slots()
+                        .iter()
+                        .position(|&k| !self.fitting(k).is_empty())
+                        .unwrap_or(0);
+                    if let Some(s) = self.smith.as_mut() {
+                        s.slot = first;
+                    }
                 }
                 LoadoutAction::GunsmithSlot(_) | LoadoutAction::PickerCursor(_) => {}
                 LoadoutAction::Equip { slot, option } => self.equip(slot, option),
@@ -232,14 +250,21 @@ impl LoadoutMenu {
         }
     }
 
-    /// The attachment slots of the gunsmith's weapon.
+    /// The gunsmith's tabs: all eight Cold War categories, in order. A
+    /// category the weapon has nothing for stays, drawn disabled.
     fn smith_slots(&self) -> Vec<AttachSlot> {
-        let Some(s) = &self.smith else {
-            return Vec::new();
-        };
-        self.armed(s.row)
-            .and_then(|a| self.cur().cat.catalog.weapons.get(a.weapon as usize))
-            .map_or_else(Vec::new, |w| w.slots.clone())
+        match &self.smith {
+            Some(s) if self.armed(s.row).is_some() => AttachSlot::ALL.to_vec(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The most attachments the gunsmith's weapon takes.
+    fn smith_cap(&self) -> usize {
+        match &self.smith {
+            Some(s) if ROWS[s.row] == SlotKind::Primary => PRIMARY_ATTACHMENTS,
+            _ => SECONDARY_ATTACHMENTS,
+        }
     }
 
     /// The attachments that fit `slot`, as catalog indices.
@@ -270,18 +295,30 @@ impl LoadoutMenu {
         let Some(&at) = self.fitting(kind).get(option) else {
             return;
         };
-        let cap = if ROWS[row] == SlotKind::Primary {
-            core::loadout::PRIMARY_ATTACHMENTS
-        } else {
-            core::loadout::SECONDARY_ATTACHMENTS
-        };
+        let cap = self.smith_cap();
         let cat = self.cur().cat.catalog.attachments.clone();
+        let mut refused = false;
         if let Some(a) = self.armed_mut(row) {
-            a.attachments
-                .retain(|&i| cat.get(i as usize).is_some_and(|d| d.slot != kind));
-            if a.attachments.len() < cap {
+            let occupied = a
+                .attachments
+                .iter()
+                .any(|&i| cat.get(i as usize).is_some_and(|d| d.slot == kind));
+            if !occupied && a.attachments.len() >= cap {
+                // A swap inside an occupied category always works; a new
+                // category past the cap does not.
+                refused = true;
+            } else {
+                a.attachments
+                    .retain(|&i| cat.get(i as usize).is_some_and(|d| d.slot != kind));
                 a.attachments.push(at);
             }
+        }
+        if let Some(s) = self.smith.as_mut() {
+            s.note = if refused {
+                format!("{cap} attachments max - remove one first")
+            } else {
+                String::new()
+            };
         }
     }
 
@@ -296,6 +333,9 @@ impl LoadoutMenu {
         if let Some(a) = self.armed_mut(row) {
             a.attachments
                 .retain(|&i| cat.get(i as usize).is_some_and(|d| d.slot != kind));
+        }
+        if let Some(s) = self.smith.as_mut() {
+            s.note.clear();
         }
     }
 
@@ -451,12 +491,14 @@ impl LoadoutMenu {
             image: None,
             effects: Vec::new(),
         };
-        let cap = |weapon: u16| -> u8 {
+        // The most attachments the weapon takes; none when it has none to fit.
+        let cap = |weapon: u16, most: usize| -> u8 {
             a.cat
                 .catalog
                 .weapons
                 .get(weapon as usize)
-                .map_or(0, |w| w.slots.len() as u8)
+                .filter(|w| !w.attachments.is_empty())
+                .map_or(0, |_| most as u8)
         };
         let item = |i: Option<u16>| i.map_or_else(|| "None".to_owned(), |i| self.weapon_name(i));
         let passive = |k: usize| {
@@ -475,7 +517,10 @@ impl LoadoutMenu {
                 "Primary",
                 self.weapon_name(l.primary.weapon),
                 String::new(),
-                Some((l.primary.attachments.len() as u8, cap(l.primary.weapon))),
+                Some((
+                    l.primary.attachments.len() as u8,
+                    cap(l.primary.weapon, PRIMARY_ATTACHMENTS),
+                )),
             ),
             row(
                 SlotKind::Secondary,
@@ -484,7 +529,7 @@ impl LoadoutMenu {
                 String::new(),
                 l.secondary
                     .as_ref()
-                    .map(|s| (s.attachments.len() as u8, cap(s.weapon))),
+                    .map(|s| (s.attachments.len() as u8, cap(s.weapon, SECONDARY_ATTACHMENTS))),
             ),
             row(SlotKind::Lethal, "Lethal", item(l.lethal), clips(l.lethal), None),
             row(
@@ -745,13 +790,15 @@ impl LoadoutMenu {
                 .map(|&k| GunsmithSlot {
                     name: format!("{k:?}"),
                     equipped: in_slot(k).map(|i| cat.attachments[i as usize].name.clone()),
+                    available: !self.fitting(k).is_empty(),
                 })
                 .collect(),
             slot,
             cursor: s.cursor.min(options.len().saturating_sub(1)),
             options,
             stats: self.weapon_stats(&stock, &fitted),
-            cap: slots.len() as u8,
+            cap: self.smith_cap() as u8,
+            note: s.note.clone(),
         })
     }
 
@@ -833,26 +880,47 @@ fn raw_stats(w: &WeaponClass) -> [f32; 6] {
     ]
 }
 
-/// An attachment's tags: what it changes, better or worse.
+/// An attachment's tags: every effect it has, better (`true`) or worse. Each
+/// carries its own sign as Cold War shows it ("+7% Vertical recoil
+/// control"): positive is better for every stat, so a faster aim down
+/// sight is "+", a slower one "-".
 fn effects(m: &WeaponMods) -> Vec<(String, bool)> {
     let mut out = Vec::new();
+    // A change in `k`, as signed percent; None when it rounds to nothing.
+    let pct = |k: f32| {
+        let v = (k * 100.0).round() as i32;
+        (v != 0).then_some(v)
+    };
+    fn put(out: &mut Vec<(String, bool)>, v: Option<i32>, what: &str) {
+        if let Some(v) = v {
+            out.push((format!("{v:+}% {what}"), v > 0));
+        }
+    }
     if let Some(z) = m.zoom {
         out.push((format!("Zoom {z}x"), true));
     }
     if m.no_flash {
         out.push(("No Flash".into(), true));
     }
-    if m.bloom < 1.0 {
-        out.push(("Recoil".into(), true));
+    put(&mut out, pct(m.damage - 1.0), "Damage");
+    put(&mut out, pct(m.range - 1.0), "Range");
+    put(&mut out, pct(m.falloff - 1.0), "Damage range");
+    // Lower bloom, spread and reload time are the better ones.
+    put(&mut out, pct(1.0 - m.bloom), "Recoil control");
+    put(&mut out, pct(m.recover - 1.0), "Recoil recovery");
+    put(&mut out, pct(1.0 - m.spread), "Accuracy");
+    put(&mut out, pct(1.0 - m.reload), "Reload speed");
+    if m.clip != 0 {
+        out.push((format!("{:+} Rounds", m.clip), m.clip > 0));
     }
-    if m.spread < 1.0 {
-        out.push(("Accuracy".into(), true));
+    if m.clips != 0 {
+        out.push((format!("{:+} Extra clips", m.clips), m.clips > 0));
     }
-    if m.clip > 0 {
-        out.push((format!("{} Rounds", m.clip), true));
-    }
-    if m.reload > 1.0 {
-        out.push(("Reload".into(), false));
+    for &(stat, v) in m.extra {
+        let v = v.round() as i32;
+        if v != 0 {
+            out.push((format!("{v:+}% {}", stat.label()), v > 0));
+        }
     }
     out
 }
@@ -912,13 +980,38 @@ mod tests {
             ("pistol", WeaponRole::Secondary, 10),
             ("grenade", WeaponRole::Lethal, 0),
             ("mine", WeaponRole::Tactical, 0),
+            ("rig", WeaponRole::Primary, 30),
         ];
         let base = crate::roster::loadout_catalog::tests_support::catalog_parts();
+        let stock = base.0.len() as u16;
+        let mut atts = base.0;
+        // The rig takes 54 more: 12 optics and 6 in each other category,
+        // each with a spread of effects.
+        const EXTRA: &[(core::loadout::Stat, f32)] = &[
+            (core::loadout::Stat::VerticalRecoil, 7.0),
+            (core::loadout::Stat::AdsSpeed, -12.0),
+            (core::loadout::Stat::SprintToFire, -4.0),
+        ];
+        for slot in AttachSlot::ALL {
+            let n = if slot == AttachSlot::Optic { 12 } else { 6 };
+            for k in 0..n {
+                atts.push(core::loadout::AttachmentDef {
+                    name: format!("{slot:?} {}", k + 1),
+                    slot,
+                    mods: WeaponMods {
+                        damage: 1.1,
+                        clips: 1,
+                        extra: EXTRA,
+                        ..WeaponMods::NONE
+                    },
+                });
+            }
+        }
         let mut cat = SideCatalog {
             faction: faction.into(),
             catalog: Catalog {
                 weapons: Vec::new(),
-                attachments: base.0,
+                attachments: atts,
                 passives: base.1,
             },
             weapons: Vec::new(),
@@ -940,7 +1033,10 @@ mod tests {
                 _ => Vec::new(),
             };
             let attachments = (0..cat.catalog.attachments.len() as u16)
-                .filter(|&k| slots.contains(&cat.catalog.attachments[k as usize].slot))
+                .filter(|&k| {
+                    let rig = n == "rig";
+                    (rig != (k < stock)) && slots.contains(&cat.catalog.attachments[k as usize].slot)
+                })
                 .collect();
             cat.catalog.weapons.push(WeaponDef {
                 name: n.into(),
@@ -960,6 +1056,7 @@ mod tests {
             ("pistol".into(), 2),
             ("grenade".into(), 3),
             ("mine".into(), 4),
+            ("rig".into(), 5),
         ]);
         cat
     }
@@ -991,7 +1088,7 @@ mod tests {
         let g = menu.screen().gunsmith.expect("gunsmith");
         assert_eq!(g.slots[0].equipped.as_deref(), Some("3x Holoscope"));
         menu.step(press(|i| i.back = true));
-        assert_eq!(menu.screen().rows[0].attachments, Some((1, 8)));
+        assert_eq!(menu.screen().rows[0].attachments, Some((1, 5)));
         // A passive, then Deploy.
         menu.cursor = 5;
         menu.step(press(|i| i.accept = true));
@@ -1015,6 +1112,123 @@ mod tests {
         let back: Profile = ron::from_str(&text).unwrap();
         let again = LoadoutMenu::new(vec![side("rep"), side("cis")], &back, String::new(), 1);
         assert_eq!(again.seat(0), seat);
+    }
+
+    /// Opens the gunsmith on the rig (54 attachments) in `menu`.
+    fn open_rig(menu: &mut LoadoutMenu) {
+        menu.step(press(|i| i.accept = true));
+        while menu.screen().picker.as_ref().is_some_and(|p| p.options[p.cursor].name != "rig") {
+            menu.step(press(|i| i.down = true));
+        }
+        menu.step(press(|i| i.accept = true));
+        menu.step(press(|i| i.alt = true));
+        assert!(menu.screen().gunsmith.is_some());
+    }
+
+    #[test]
+    fn gunsmith_shows_all_eight_and_scrolls_to_the_12th_optic() {
+        let mut menu = LoadoutMenu::new(vec![side("rep")], &Profile::default(), String::new(), 0);
+        open_rig(&mut menu);
+        let g = menu.screen().gunsmith.unwrap();
+        let names: Vec<_> = g.slots.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Optic", "Muzzle", "Barrel", "Body", "Underbarrel", "Magazine", "Handle", "Stock"]
+        );
+        assert!(g.slots.iter().all(|s| s.available));
+        assert_eq!((g.options.len(), g.cap), (12, 5));
+        assert!(g.options.iter().all(|o| !o.locked));
+        // Up from the first option wraps to the 12th, which equips.
+        menu.step(press(|i| i.up = true));
+        let g = menu.screen().gunsmith.unwrap();
+        assert_eq!(g.cursor, 11);
+        assert_eq!(ui::loadout::window_first(g.cursor, 12, ui::loadout::GUNSMITH_ROWS), 2);
+        menu.step(press(|i| i.accept = true));
+        let g = menu.screen().gunsmith.unwrap();
+        assert_eq!(g.slots[0].equipped.as_deref(), Some("Optic 12"));
+        // The other categories hold six.
+        menu.step(press(|i| i.next = true));
+        assert_eq!(menu.screen().gunsmith.unwrap().options.len(), 6);
+    }
+
+    #[test]
+    fn a_weapon_without_a_category_has_it_disabled_and_skipped() {
+        let mut menu = LoadoutMenu::new(vec![side("rep")], &Profile::default(), String::new(), 0);
+        // The stock rifle's attachments are the old catalog's; take a
+        // category out of the rig.
+        {
+            let cat = &mut menu.armies[0].cat.catalog;
+            let rig = cat.weapons.iter().position(|w| w.name == "rig").unwrap();
+            let atts = cat.attachments.clone();
+            cat.weapons[rig].attachments.retain(|&i| atts[i as usize].slot != AttachSlot::Barrel);
+        }
+        open_rig(&mut menu);
+        let g = menu.screen().gunsmith.unwrap();
+        assert_eq!(g.slots.len(), 8);
+        assert!(!g.slots[2].available);
+        menu.step(press(|i| i.next = true)); // Muzzle
+        menu.step(press(|i| i.next = true)); // past Barrel
+        assert_eq!(menu.screen().gunsmith.unwrap().slot, 3);
+        menu.step(press(|i| i.prev = true));
+        assert_eq!(menu.screen().gunsmith.unwrap().slot, 1);
+    }
+
+    #[test]
+    fn the_fifth_attachment_is_the_last_and_swaps_still_work() {
+        let mut menu = LoadoutMenu::new(vec![side("rep")], &Profile::default(), String::new(), 0);
+        open_rig(&mut menu);
+        // Fit Optic, Muzzle, Barrel, Body, Underbarrel.
+        for _ in 0..5 {
+            menu.step(press(|i| i.accept = true));
+            menu.step(press(|i| i.next = true));
+        }
+        let g = menu.screen().gunsmith.unwrap();
+        assert_eq!(g.slot, 5);
+        assert_eq!(g.slots.iter().filter(|s| s.equipped.is_some()).count(), 5);
+        assert!(g.note.is_empty());
+        // A sixth, in an empty category: refused with a message.
+        menu.step(press(|i| i.accept = true));
+        let g = menu.screen().gunsmith.unwrap();
+        assert_eq!(g.slots.iter().filter(|s| s.equipped.is_some()).count(), 5);
+        assert!(g.slots[5].equipped.is_none());
+        assert_eq!(g.note, "5 attachments max - remove one first");
+        // Moving clears it.
+        menu.step(press(|i| i.down = true));
+        assert!(menu.screen().gunsmith.unwrap().note.is_empty());
+        // Swapping inside an occupied category (Optic) still works.
+        menu.step(press(|i| i.prev = true));
+        menu.step(press(|i| i.prev = true));
+        menu.step(press(|i| i.prev = true));
+        menu.step(press(|i| i.prev = true));
+        menu.step(press(|i| i.prev = true));
+        assert_eq!(menu.screen().gunsmith.unwrap().slot, 0);
+        menu.step(press(|i| i.down = true));
+        menu.step(press(|i| i.accept = true));
+        let g = menu.screen().gunsmith.unwrap();
+        assert_eq!(g.slots[0].equipped.as_deref(), Some("Optic 2"));
+        assert!(g.note.is_empty());
+        // Removing one frees a place for the sixth category.
+        menu.step(press(|i| i.alt = true));
+        assert!(menu.screen().gunsmith.unwrap().slots[0].equipped.is_none());
+    }
+
+    #[test]
+    fn effects_list_everything_with_signs() {
+        let menu = LoadoutMenu::new(vec![side("rep")], &Profile::default(), String::new(), 0);
+        let cat = &menu.armies[0].cat.catalog;
+        let rig = cat.attachments.iter().find(|a| a.name == "Optic 1").unwrap();
+        let fx = effects(&rig.mods);
+        assert!(fx.contains(&("+10% Damage".to_owned(), true)));
+        assert!(fx.contains(&("+1 Extra clips".to_owned(), true)));
+        assert!(fx.contains(&("+7% Vertical recoil control".to_owned(), true)));
+        assert!(fx.contains(&("-12% Aim down sight speed".to_owned(), false)));
+        assert!(fx.contains(&("-4% Sprint to fire speed".to_owned(), false)));
+        let m = WeaponMods { reload: 1.2, bloom: 0.85, clip: -5, ..WeaponMods::NONE };
+        let fx = effects(&m);
+        assert!(fx.contains(&("-20% Reload speed".to_owned(), false)));
+        assert!(fx.contains(&("+15% Recoil control".to_owned(), true)));
+        assert!(fx.contains(&("-5 Rounds".to_owned(), false)));
+        assert!(effects(&WeaponMods::NONE).is_empty());
     }
 
     #[test]
