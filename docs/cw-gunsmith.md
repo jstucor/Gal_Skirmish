@@ -67,11 +67,11 @@ unlock level.
 |---|---|---|
 | Optic | 12 | Millstop Reflex (2), Visiontech 2X (7), Kobra Red Dot (12), Quickdot LED (17), Axial Arms 3X (22), Sillix Holoscout (27), Microflex LED (32), Hawksmoor (37), Royal & Kross 4X (42), SUSAT Multizoom (47), Diamondback Reflex (52), AN/PVS-4 Thermal (55) |
 | Muzzle | 6 | Muzzle Brake 5.56 (3), Flashguard 5.56 (11), Suppressor (20), Infantry Compensator (29), SOCOM Eliminator (38), Agency Suppressor (46) |
-| Barrel | 6 | 11.8" Ranger (4), 12.5" Cavalry Lancer (13), 13.5" Reinforced Heavy (21), 13.7" Extended (30), 13.7" Takedown (39), 13.5" Task Force (39) |
+| Barrel | 6 | 11.8" Extended (4), 12.5" Cavalry Lancer (13), 13.5" Reinforced Heavy (21), 13.7" Ranger (30), 13.7" Takedown (39), 13.5" Task Force (48) |
 | Underbarrel | 6 | Foregrip (6), Infiltrator Grip (15), Patrol Grip (24), Bruiser Grip (33), Field Agent Grip (41), SFOD Speedgrip (50) |
 | Body | 6 | Steady Aim Laser (5), Mounted Flashlight (14), SOF Target Designator (23), SWAT 5mw Laser Sight (31), Tiger Team Spotlight (40), Ember Sighting Point (49) |
 | Stock | 6 | Tactical Stock (10), Wire Stock (19), Duster Stock (28), Buffer Tube (36), SAS Combat Stock (45), Raider Pad (54) |
-| Magazine | 6 | 40 Rnd (8), Jungle-Style Mag (16), 40 Rnd Speed Mag (25), STANAG 50 Rnd (34), SAS Mag Clamp (43), Salvo 50 Rnd Fast Mag (51) |
+| Magazine | 6 | 40 Rnd (8), Jungle-Style Mag (16), 35 Rnd Speed Mag (25), STANAG 50 Rnd (34), B-Ops Mini Clamp (43), Salvo 45 Rnd Fast Mag (51) |
 | Handle | 6 | Speed Tape (9), Dropshot Wrap (18), Field Tape (26), SASR Jungle Grip (35), Serpent Wrap (44), Airborne Elastic Wrap (53) |
 
 Effects come from the wiki pull. Final-patch example: XM4 Agency
@@ -82,6 +82,25 @@ The same attachment name can have different numbers on different guns
 (Agency Suppressor on the Stoner 63: +12% vertical recoil control, −30%
 range, −25% velocity). Always store effects per weapon, never per
 attachment.
+
+## Data status (2026-12-17 pull)
+
+`fetch_fandom.py` then `parse_fandom.py ~/cw_gunsmith_data --report`
+(225 pages; the wiki files weapons under per-class categories). Barrel
+and magazine names above are corrected to the wiki. Checks pass: XM4 has
+54 attachments (12/6/6/6/6/6/6/6), and both Agency Suppressor rows match.
+
+Gaps the wiki leaves (filled from the other sources, not guessed):
+
+- Optics: the wiki has no stats or unlock levels for them (zoom, ADS time).
+- Base stats: the infobox lacks damage or fire rate for M16, RPD,
+  LW3 Tundra, Hauer 77, Gallo SA12, 1911, Diamatti, Magnum and the
+  launchers and specials. Reload, ADS and sprint-to-fire are often missing.
+- About 50 attachment rows have blank unlock levels, plus a handful of
+  missing rows (listed by `--report`). UGR shows 1 magazine; Marshal 6
+  attachments in all.
+- FFAR 1 SFOD Speedgrip has two rows (+15% / +12% horizontal recoil);
+  the parser takes the first.
 
 ## Blaster names
 
