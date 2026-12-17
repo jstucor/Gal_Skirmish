@@ -333,6 +333,16 @@ pub struct Sim {
     /// (`crate::loadout::blast_scale`). SETUP data like `classes`; empty
     /// (or shorter) = 1 for every class.
     pub class_blast: [Vec<f32>; 2],
+    /// `[ours]` Per-team share of BF2-sized damage a soldier of each class
+    /// takes from a non-Cold War source (`class_cold_war[team][class]`):
+    /// `COLD_WAR_HEALTH / the class's BF2 health`, 1 for a class left alone.
+    /// Set by [`Sim::cold_war_health`]; SETUP data like `classes`; empty (or
+    /// shorter) = 1. A unit built from the class carries it in
+    /// [`crate::weapon::Health::incoming`].
+    pub class_cold_war: [Vec<f32>; 2],
+    /// `[ours]` [`Sim::cold_war_health`] ran: a class added later
+    /// ([`Sim::add_owned_class`]) gets the same treatment.
+    pub cold_war_hp: bool,
     /// Per-team AI spawning permission (campaign missions can hold AI spawning
     /// off at startup until an `AllowAiSpawn` stage mutation enables it).
     pub ai_spawn_allowed: [bool; 2],
@@ -1100,7 +1110,73 @@ impl MissionAi {
     }
 }
 
+/// `[ours]` Every infantry soldier's health: Black Ops Cold War
+/// multiplayer's base health, 150 (the maintainer, 2026-12-17: "every
+/// soldier takes Cold War health"). Heroes, vehicles, turrets and buildings
+/// keep theirs. PROVISIONAL; replace: nothing, it is the maintainer's pick
+/// (the Cold War number is the source).
+pub const COLD_WAR_HEALTH: f32 = 150.0;
+
 impl Sim {
+    /// `[ours]` Cut every infantry soldier class to [`COLD_WAR_HEALTH`], and
+    /// keep every non-Cold War damage source as deadly as in BF2 by storing
+    /// the class's `150 / BF2 health` ([`Sim::class_cold_war`]) for the
+    /// unit's [`crate::weapon::Health::incoming`]. A weapon that deals Cold
+    /// War's own damage ([`crate::weapon::WeaponClass::cold_war`]) takes
+    /// all 150. Heroes (the team's hero class, every class in Hero Assault,
+    /// and the droidekas) keep their health. Call once on a round's built
+    /// sim, before the first step; a class added later by
+    /// [`Sim::add_owned_class`] is cut too. Idempotent.
+    pub fn cold_war_health(&mut self) {
+        self.cold_war_hp = true;
+        for t in 0..2u8 {
+            for c in 0..self.classes[usize::from(t)].len() {
+                self.cold_war_class(t, c);
+            }
+        }
+    }
+
+    pub(crate) fn cold_war_class(&mut self, team: u8, class: usize) {
+        let t = usize::from(team);
+        if self.class_cold_war[t].get(class).is_some_and(|&s| s != 1.0) {
+            return;
+        }
+        let hero = self.hero_assault() || self.hero_class(team) == Some(class as u8);
+        let c = &mut self.classes[t][class];
+        let infantry = matches!(
+            c.health_type,
+            crate::weapon::HealthType::Person | crate::weapon::HealthType::Droid
+        );
+        if hero || !infantry || c.droideka.is_some() || c.max_health <= 0.0 {
+            return;
+        }
+        let scale = COLD_WAR_HEALTH / c.max_health;
+        c.max_health = COLD_WAR_HEALTH;
+        if self.class_cold_war[t].len() <= class {
+            self.class_cold_war[t].resize(class + 1, 1.0);
+        }
+        self.class_cold_war[t][class] = scale;
+    }
+
+    /// Give a freshly built soldier its class's incoming-damage share
+    /// ([`Sim::class_cold_war`]). A hero who got a class cut before the
+    /// hero manager named it ([`Sim::hero_unit`]) gets its health back.
+    pub(crate) fn apply_cold_war_scale(&self, unit: &mut crate::unit::Unit) {
+        let scale = self.class_cold_war[usize::from(unit.team.min(1))]
+            .get(usize::from(unit.spec.class))
+            .copied()
+            .unwrap_or(1.0);
+        if scale == 1.0 {
+            return;
+        }
+        if self.hero_unit(unit) {
+            unit.health.max /= scale;
+            unit.health.cur /= scale;
+        } else {
+            unit.health.incoming = scale;
+        }
+    }
+
     /// `[ours]` Our game's COD feel (the maintainer, 2026-12-16): COD-fast
     /// blaster bolts on every weapon class
     /// ([`crate::weapon::WeaponClass::cod_bolts`]) and the COD-style aim
@@ -1345,6 +1421,8 @@ impl Sim {
             class_enabled: [Vec::new(), Vec::new()],
             class_owner: [Vec::new(), Vec::new()],
             class_blast: [Vec::new(), Vec::new()],
+            class_cold_war: [Vec::new(), Vec::new()],
+            cold_war_hp: false,
             ai_spawn_allowed: [true, true],
             heroes: None,
             metagame_heroes: false,

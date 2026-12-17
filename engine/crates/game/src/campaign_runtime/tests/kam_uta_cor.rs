@@ -205,6 +205,7 @@ fn kam1c_c_opening_spawn_class_mix_and_flying_gunship() {
         v.health.cur = 2500.0;
     }
     let lethal = core::weapon::DamageDesc {
+        cold_war: false,
         damage: 50_000.0,
         scales: [1.0; 7],
         shield_scale: 1.0,

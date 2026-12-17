@@ -107,6 +107,7 @@ impl Sim {
             return;
         }
         let desc = DamageDesc {
+            cold_war: false,
             damage,
             scales: [1.0; 7],
             shield_scale: 1.0,

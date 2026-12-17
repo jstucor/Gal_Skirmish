@@ -198,6 +198,7 @@ impl Sim {
                 }
                 u.health.take_damage(
                     &DamageDesc {
+                        cold_war: false,
                         damage,
                         scales: [1.0; 7],
                         shield_scale: 1.0,

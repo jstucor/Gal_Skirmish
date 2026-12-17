@@ -482,6 +482,7 @@ fn exit_2_forty_five_seconds_with_no_shot_in_twenty() {
 #[test]
 fn exit_3_hit_from_outside_every_arc_and_no_low_health_bail_out() {
     let hit = DamageDesc {
+        cold_war: false,
         damage: 10.0,
         scales: [1.0; 7],
         shield_scale: 1.0,

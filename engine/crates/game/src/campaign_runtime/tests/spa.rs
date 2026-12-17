@@ -181,6 +181,7 @@ fn spa2c_c_linked_shields_fx_and_target_hud() {
     // Apply a heavy strike exceeding 1 tick of 2000/s regen, then step so
     // OnObjectDamage + GetObjectShield sync LinkedShields siblings.
     let torpedo = core::weapon::DamageDesc {
+        cold_war: false,
         damage: 5_000.0,
         shield_scale: 1.0,
         scales: [1.0; 7],
@@ -742,6 +743,7 @@ fn spa2c_c_draining_linked_shields_completes_objective4_and_protects_turrets() {
     );
 
     let strike = core::weapon::DamageDesc {
+        cold_war: false,
         damage: 5_000.0,
         shield_scale: 1.0,
         scales: [1.0; 7],

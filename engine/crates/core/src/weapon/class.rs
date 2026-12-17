@@ -102,6 +102,7 @@ impl WeaponClass {
     /// byte-verified, report §8.1).
     pub fn bf1_rifle() -> Self {
         Self {
+            cold_war: false,
             name: "all_weap_inf_rifle".into(),
             rounds_per_clip: 50,
             ammo_per_shot: 1,
@@ -163,6 +164,7 @@ impl WeaponClass {
             recoil_center: None,
             ads: Default::default(),
             ordnance: OrdnanceClass {
+                cold_war: false,
                 velocity: 80.0,
                 life_span: 1.5,
                 max_damage: 60.0,
@@ -265,6 +267,7 @@ impl WeaponClass {
             spread_per_shot: 1.2 * DEG,
             spread_limit: 5.0 * DEG,
             ordnance: OrdnanceClass {
+                cold_war: false,
                 velocity: 160.0,
                 life_span: 0.8,
                 max_damage: 80.0,
@@ -805,6 +808,19 @@ impl WeaponClass {
         }
         for st in &mut self.stages {
             st.class.cod_bolts();
+        }
+    }
+
+    /// `[ours]` Mark this weapon, its ordnance, explosion and stages as
+    /// dealing Cold War's own damage (see [`WeaponClass::cold_war`]).
+    pub fn set_cold_war(&mut self, on: bool) {
+        self.cold_war = on;
+        self.ordnance.cold_war = on;
+        if let Some(e) = &mut self.ordnance.explosion {
+            e.cold_war = on;
+        }
+        for st in &mut self.stages {
+            st.class.set_cold_war(on);
         }
     }
 

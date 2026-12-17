@@ -8,6 +8,7 @@ use glam::Vec3;
 
 fn desc(damage: f32) -> DamageDesc {
     DamageDesc {
+        cold_war: false,
         damage,
         shield_scale: 1.0,
         scales: [1.0; 7],

@@ -22,6 +22,7 @@ pub(super) fn damage(c: &SoldierConstants, velocity: Vec3, normal: Vec3, yaw: f3
 
 pub(super) fn env_damage_desc(amount: f32) -> DamageDesc {
     DamageDesc {
+        cold_war: false,
         damage: amount,
         scales: [1.0; 7],
         shield_scale: 1.0,

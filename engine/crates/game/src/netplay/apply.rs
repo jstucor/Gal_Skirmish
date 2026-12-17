@@ -131,6 +131,7 @@ pub fn install_humans(walk: &mut WalkSim, setup: &RoundSetup) -> anyhow::Result<
     walk.sim.blaster_recoil = true;
     // `[ours]` COD-fast bolts and COD-style aim assist (`Sim::cod_feel`).
     walk.sim.cod_feel();
+    walk.sim.cold_war_health();
     // Issue #171: the LAN marker (`Sim::netplay_rows`; since step 3 it
     // changes no row, the head-count rule is single player's). The
     // game's round build sets it before the opening wave

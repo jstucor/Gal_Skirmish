@@ -35,6 +35,7 @@ fn idle_enemy(sim: &mut Sim) -> UnitHandle {
 fn hurt(sim: &mut Sim, victim: UnitHandle, attacker: UnitHandle, amount: f32) {
     let damage = sim.unit_mut(victim).unwrap().health.take_damage(
         &DamageDesc {
+            cold_war: false,
             damage: amount,
             scales: [1.0; 7],
             shield_scale: 1.0,

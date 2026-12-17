@@ -829,6 +829,7 @@ fn a_shield_scale_of_0_leaves_the_shield_and_hurts_health() {
     h.shield = 50.0;
     h.shield_max = 50.0;
     let desc = DamageDesc {
+        cold_war: false,
         damage: 30.0,
         scales: [1.0; 7],
         shield_scale: 0.0,

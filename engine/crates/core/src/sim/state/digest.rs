@@ -189,6 +189,8 @@ impl Sim {
             class_enabled: _,
             class_owner,
             class_blast,
+            class_cold_war,
+            cold_war_hp: _,
             ai_spawn_allowed: _,
             heroes,
             seated_bodies,
@@ -289,6 +291,9 @@ impl Sim {
             // stock round's digest is unchanged.
             if class_blast.iter().any(|t| t.iter().any(|&b| b != 1.0)) {
                 f.debug_sim(class_blast);
+            }
+            if class_cold_war.iter().any(|t| t.iter().any(|&b| b != 1.0)) {
+                f.debug_sim(class_cold_war);
             }
             if class_owner.iter().any(|t| t.iter().any(Option::is_some)) {
                 f.debug_sim(class_owner);

@@ -560,6 +560,7 @@ pub fn impact_damage(
 /// ships a shield, §6).
 pub fn collision_desc(damage: f32) -> crate::weapon::DamageDesc {
     crate::weapon::DamageDesc {
+        cold_war: false,
         damage,
         scales: [1.0; 7],
         shield_scale: 1.0,

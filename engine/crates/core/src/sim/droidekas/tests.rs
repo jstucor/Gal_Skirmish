@@ -865,6 +865,7 @@ fn shield_debt_is_not_extra_damage_or_erased_by_health_lending() {
     let h = s.spawn(&deka(UnitSpec::player(0, Vec3::ZERO))).unwrap();
     let u = s.unit_mut(h).unwrap();
     let desc = crate::weapon::DamageDesc {
+        cold_war: false,
         damage: 25.0,
         scales: [1.0; 7],
         shield_scale: 1.0,

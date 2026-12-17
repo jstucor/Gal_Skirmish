@@ -70,6 +70,7 @@ fn shot_down_flyer_enters_falling_crash_state_instead_of_instant_death() {
 
     // Deal lethal damage to the craft in flight
     let desc = DamageDesc {
+        cold_war: false,
         damage: 2000.0,
         scales: [1.0; 7],
         shield_scale: 1.0,
@@ -165,6 +166,7 @@ fn capital_shield_group_absorbs_damage_and_destroys_controller_when_depleted() {
     sim.install_space_assault(sa);
 
     let desc = DamageDesc {
+        cold_war: false,
         damage: 400.0,
         scales: [1.0; 7],
         shield_scale: 1.0,
@@ -189,6 +191,7 @@ fn capital_shield_group_absorbs_damage_and_destroys_controller_when_depleted() {
 
     // Deal 700 more damage: depletes the remaining 600 shield
     let desc_kill = DamageDesc {
+        cold_war: false,
         damage: 700.0,
         scales: [1.0; 7],
         shield_scale: 1.0,

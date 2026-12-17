@@ -524,6 +524,7 @@ impl Sim {
             }
             let damage = u.health.take_damage(
                 &DamageDesc {
+                    cold_war: false,
                     damage: burn.damage_per_second * dt,
                     scales: [1.0; 7],
                     shield_scale: 1.0,

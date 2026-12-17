@@ -24,6 +24,8 @@ pub const HASH_TEAM_BONUS_SCALE: u32 = 0x9748_1656;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrdnanceClass {
+    /// `[ours]` Deals Cold War damage ([`super::WeaponClass::cold_war`]).
+    pub cold_war: bool,
     /// m/s along the spawn direction (OrdnanceLaser ctor default 150).
     pub velocity: f32,
     /// Seconds; max range = velocity × life_span (ctor default 2.0).
@@ -112,6 +114,7 @@ pub const COD_BOLT_SPEED: f32 = 640.0;
 impl Default for OrdnanceClass {
     fn default() -> Self {
         Self {
+            cold_war: false,
             velocity: 150.0,
             life_span: 2.0,
             max_damage: 0.0,
@@ -179,6 +182,10 @@ pub struct DamageDesc {
     pub damage: f32,
     pub scales: [f32; 7],
     pub shield_scale: f32,
+    /// This damage is Cold War's own number ([`super::WeaponClass::cold_war`]):
+    /// a soldier takes it unscaled. Anything else is BF2 damage, which a
+    /// soldier takes rescaled to his Cold War health ([`Health::incoming`]).
+    pub cold_war: bool,
 }
 
 impl OrdnanceClass {
@@ -283,6 +290,7 @@ impl OrdnanceClass {
             damage,
             scales: blend.scales,
             shield_scale: blend.shield_scale,
+            cold_war: self.cold_war,
         }
     }
 
@@ -409,6 +417,8 @@ pub const EXPLOSION_OFFSET: f32 = 0.2;
 /// (Effect, chunks, light, shake) are the game layer's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExplosionClass {
+    /// `[ours]` Deals Cold War damage ([`super::WeaponClass::cold_war`]).
+    pub cold_war: bool,
     /// `Damage` / `MaxDamage` (ctor 0).
     pub damage: f32,
     /// Per victim HealthType, as [`OrdnanceClass::scales`] (ctor 1.0 each).
@@ -448,6 +458,7 @@ pub struct ExplosionClass {
 impl Default for ExplosionClass {
     fn default() -> Self {
         Self {
+            cold_war: false,
             damage: 0.0,
             scales: [1.0; 7],
             shield_scale: 1.0,
@@ -501,6 +512,7 @@ impl ExplosionClass {
             damage: self.damage,
             scales: self.scales,
             shield_scale: self.shield_scale,
+            cold_war: self.cold_war,
         }
     }
 
@@ -563,6 +575,14 @@ pub struct Health {
     pub shield: f32,
     pub shield_max: f32,
     pub health_type: HealthType,
+    /// `[ours]` The share of BF2-sized damage this unit's health takes: 1
+    /// for everything but a soldier of a class cut to Cold War health
+    /// ([`crate::sim::Sim::cold_war_health`]), where it is `new max / BF2
+    /// max`, so a non-Cold War source kills in BF2's time. A
+    /// [`DamageDesc::cold_war`] source is not scaled. Applied after the
+    /// shield phase (the shield keeps BF2's size). Set when the unit is
+    /// built from its class; not hashed (the class is setup data).
+    pub incoming: f32,
 }
 
 impl Health {
@@ -573,6 +593,7 @@ impl Health {
             shield: 0.0,
             shield_max: 0.0,
             health_type,
+            incoming: 1.0,
         }
     }
 
@@ -607,6 +628,9 @@ impl Health {
             dmg *= carried;
         }
         dmg *= desc.scales[self.health_type as usize];
+        if !desc.cold_war {
+            dmg *= self.incoming;
+        }
         self.cur -= dmg;
         dmg
     }
