@@ -572,6 +572,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             } else {
                 core::sim::deathmatch::ASSAULT_SCORE_LIMIT
             }),
+            loadouts: Vec::new(),
         };
         let walk = super::battle::make_walk(&scene, &setup)?;
         (

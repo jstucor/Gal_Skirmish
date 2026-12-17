@@ -323,6 +323,11 @@ pub struct Sim {
     /// Per-team dynamically enabled class mask (`class_enabled[team][class]`).
     /// Empty (or shorter than `classes[team]`) treats omitted indices as enabled.
     pub class_enabled: [Vec<bool>; 2],
+    /// `[ours]` Per-team owner of each class (`class_owner[team][class]`):
+    /// `Some(slot)` is a custom loadout class (`crate::loadout`) that only
+    /// that player slot sees and takes, and that bots never draw. SETUP data
+    /// like `classes`; empty (or shorter) = every class is everyone's.
+    pub class_owner: [Vec<Option<u8>>; 2],
     /// Per-team AI spawning permission (campaign missions can hold AI spawning
     /// off at startup until an `AllowAiSpawn` stage mutation enables it).
     pub ai_spawn_allowed: [bool; 2],
@@ -1310,6 +1315,7 @@ impl Sim {
             classes: [Vec::new(), Vec::new()],
             test_rosters: [None; 2],
             class_enabled: [Vec::new(), Vec::new()],
+            class_owner: [Vec::new(), Vec::new()],
             ai_spawn_allowed: [true, true],
             heroes: None,
             metagame_heroes: false,

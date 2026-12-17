@@ -580,6 +580,35 @@ pub fn mount(dir: &Path, name: &str) -> bool {
     true
 }
 
+/// Serve `dir` from the archive at `pak`'s `name/`: for a tool run beside a
+/// packed build (`game --example loadout_report -- --pak dist/openbf.pak`),
+/// whose own executable carries no archive. `Ok(false)` when the archive has
+/// no `name/`.
+pub fn mount_pak(pak: &Path, dir: &Path, name: &str) -> io::Result<bool> {
+    let Some(arch) = Archive::open(pak)? else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} is not a game archive", pak.display()),
+        ));
+    };
+    if !arch.has_dir(name) {
+        return Ok(false);
+    }
+    let rel = normalize(dir);
+    let abs = std::env::current_dir()
+        .map(|c| normalize(&c.join(&rel)))
+        .unwrap_or_else(|_| rel.clone());
+    let mut ms = MOUNTS.lock().unwrap();
+    ms.retain(|m| m.rel != rel);
+    ms.push(Mount {
+        rel,
+        abs,
+        name: name.to_string(),
+        backing: MountBacking::Archive(Arc::new(arch)),
+    });
+    Ok(true)
+}
+
 /// True when any mount is served by an archive (a packed build running packed).
 pub fn packed() -> bool {
     MOUNTS

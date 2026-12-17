@@ -185,6 +185,7 @@ impl Sim {
             station_classes,
             test_rosters,
             class_enabled: _,
+            class_owner,
             ai_spawn_allowed: _,
             heroes,
             seated_bodies,
@@ -275,6 +276,11 @@ impl Sim {
         group("weapons", &mut |f| f.debug_sim(weapon_classes));
         group("classes", &mut |f| {
             f.debug_sim(&(classes, item_classes, station_classes));
+            // A loadout class's owner; nothing when no class has one, so a
+            // stock round's digest is unchanged.
+            if class_owner.iter().any(|t| t.iter().any(Option::is_some)) {
+                f.debug_sim(class_owner);
+            }
             // Issue #182: every key, limit and point, by its bits.
             match seated_bodies {
                 None => f.eat(b"-"),

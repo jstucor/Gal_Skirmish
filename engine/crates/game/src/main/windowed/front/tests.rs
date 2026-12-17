@@ -294,6 +294,7 @@ fn rejected_wheel_binding_explains_rejection_and_focus_loss_cancels() {
         opening_humans: [0; 2],
         score_limit: core::sim::deathmatch::ASSAULT_SCORE_LIMIT,
         gc: None,
+        loadouts: Vec::new(),
     };
     let mut app = App::new(
         Default::default(),

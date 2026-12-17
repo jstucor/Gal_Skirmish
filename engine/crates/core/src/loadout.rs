@@ -434,13 +434,19 @@ impl Loadout {
     }
 }
 
-/// The class slots a loadout's weapons go in: channel 0 holds the primary
-/// (slot 0) and the secondary (slot 1); channel 1 the lethal, tactical and
-/// field ability in that order, the first current (`UnitSpec::build`).
+/// The class slots a loadout's weapons go in. A slot number is the class's
+/// own, across both channels, as an ODF's `WEAPONSECTION` numbers them (the
+/// game layer keys each slot's HUD row and model by it): channel 0 holds the
+/// primary (slot 0) and the secondary (slot 1); channel 1 the lethal,
+/// tactical and field ability (slots 2, 3, 4) in that order, the first
+/// current (`UnitSpec::build`), cycled by the switch-item input like a stock
+/// class's grenades and mines.
 /// OURS, PROVISIONAL: replace: the field ability's own input when it gets
 /// one (loadout/screen).
 pub const PRIMARY_SLOT: u8 = 0;
 pub const SECONDARY_SLOT: u8 = 1;
+/// The first channel-1 slot (the lethal's, or the first item taken).
+pub const ITEM_SLOT: u8 = 2;
 
 /// Build the soldier class for `loadout` on `base` (the side's soldier: its
 /// model, locomotion, health and drops). Weapons with attachments are
@@ -508,7 +514,7 @@ pub fn build(
     {
         let w = def(i)?;
         slots.push(SlotSpec {
-            slot: ch1 as u8,
+            slot: ITEM_SLOT + ch1 as u8,
             channel: 1,
             weapon_class: w.class,
             clips: w.clips,
@@ -737,7 +743,7 @@ mod tests {
 
         // Held: the secondary on channel 0, three items on channel 1.
         let held: Vec<(u8, u8)> = c.slots.iter().map(|s| (s.channel, s.slot)).collect();
-        assert_eq!(held, vec![(0, 1), (1, 0), (1, 1), (1, 2)]);
+        assert_eq!(held, vec![(0, 1), (1, 2), (1, 3), (1, 4)]);
         assert_eq!(c.slots[1].weapon_class, 2);
 
         // Passives: +50 health, +1 clip everywhere, 10% faster.

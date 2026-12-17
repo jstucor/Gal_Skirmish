@@ -37,6 +37,18 @@ impl SlotKind {
     }
 }
 
+/// A row kind's name, as a picker's title.
+pub fn slot_title(kind: SlotKind) -> &'static str {
+    match kind {
+        SlotKind::Primary => "Primary",
+        SlotKind::Secondary => "Secondary",
+        SlotKind::Lethal => "Lethal",
+        SlotKind::Tactical => "Tactical",
+        SlotKind::Field => "Field Ability",
+        SlotKind::Passive => "Passive",
+    }
+}
+
 /// One row of the loadout page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlotRow {
@@ -105,6 +117,20 @@ pub struct Gunsmith {
     pub cap: u8,
 }
 
+/// The list a loadout row's pick is chosen from (a weapon, an item, a
+/// passive): the gunsmith's option list without its weapon.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picker {
+    /// The loadout row being changed.
+    pub row: usize,
+    pub title: String,
+    pub options: Vec<AttachmentOption>,
+    pub cursor: usize,
+    /// The highlighted option's stats against the current pick's (empty
+    /// for a pick with none).
+    pub stats: Vec<Stat>,
+}
+
 /// The whole screen.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoadoutScreen {
@@ -124,6 +150,10 @@ pub struct LoadoutScreen {
     pub unit_note: String,
     pub soldier_stats: Vec<Stat>,
     pub gunsmith: Option<Gunsmith>,
+    pub picker: Option<Picker>,
+    /// The armies a loadout is built for (Left / Right), and the one shown.
+    pub armies: usize,
+    pub army: usize,
     /// When the loadout is fixed: "Locked In When The Match Starts".
     pub lock_note: String,
     /// The help line: (button, what it does).
@@ -144,6 +174,11 @@ pub struct LoadoutInput {
     pub alt: bool,
     /// B.
     pub back: bool,
+    /// Left / Right: the army.
+    pub left: bool,
+    pub right: bool,
+    /// Start: done, into the match.
+    pub start: bool,
 }
 
 /// What the game layer does with a frame's input.
@@ -163,7 +198,18 @@ pub enum LoadoutAction {
         slot: usize,
     },
     CloseGunsmith,
+    /// The picker moved to this option: refill its stats.
+    PickerCursor(usize),
+    /// The picker's option for its row.
+    Pick {
+        row: usize,
+        option: usize,
+    },
+    ClosePicker,
     SelectTab(usize),
+    SelectArmy(usize),
+    /// Done: into the match with these loadouts.
+    Deploy,
     /// Leave the screen.
     Back,
 }
@@ -183,6 +229,25 @@ fn step(cur: usize, len: usize, up: bool, down: bool) -> usize {
 pub fn navigate(m: &LoadoutScreen, input: LoadoutInput) -> (LoadoutScreen, Vec<LoadoutAction>) {
     let mut m = m.clone();
     let mut out = Vec::new();
+    if let Some(k) = &mut m.picker {
+        if input.back {
+            m.picker = None;
+            out.push(LoadoutAction::ClosePicker);
+            return (m, out);
+        }
+        let cursor = step(k.cursor, k.options.len(), input.up, input.down);
+        if cursor != k.cursor {
+            k.cursor = cursor;
+            out.push(LoadoutAction::PickerCursor(cursor));
+        }
+        if input.accept && k.options.get(k.cursor).is_some_and(|o| !o.locked) {
+            out.push(LoadoutAction::Pick {
+                row: k.row,
+                option: k.cursor,
+            });
+        }
+        return (m, out);
+    }
     if let Some(g) = &mut m.gunsmith {
         if input.back {
             m.gunsmith = None;
@@ -210,6 +275,16 @@ pub fn navigate(m: &LoadoutScreen, input: LoadoutInput) -> (LoadoutScreen, Vec<L
     }
     if input.back {
         out.push(LoadoutAction::Back);
+        return (m, out);
+    }
+    if input.start {
+        out.push(LoadoutAction::Deploy);
+        return (m, out);
+    }
+    let army = step(m.army, m.armies, input.left, input.right);
+    if army != m.army {
+        m.army = army;
+        out.push(LoadoutAction::SelectArmy(army));
         return (m, out);
     }
     let tab = step(m.tab, m.tabs, input.prev, input.next);
@@ -933,6 +1008,100 @@ fn draw_gunsmith_page(
     );
 }
 
+/// The rows a picker shows at once; a longer list scrolls with its cursor.
+const PICKER_ROWS: usize = 8;
+
+fn draw_picker_page(p: &Painter, ctx: &egui::Context, f: &Frame, m: &LoadoutScreen, k: &Picker) {
+    let accent = tint::LOADOUT_ACCENT;
+    let side = tint::LOADOUT_SIDES[m.side.min(1)];
+    let what = m.rows.get(k.row).map_or("Slot", |r| r.label.as_str());
+    header(
+        p,
+        ctx,
+        f,
+        side,
+        &format!("{}  /  {}  /  Choose", m.loadout_name, what),
+        &k.title,
+    );
+    let (x, w) = (20.0, 250.0);
+    let first = k
+        .cursor
+        .saturating_sub(PICKER_ROWS - 1)
+        .min(k.options.len().saturating_sub(PICKER_ROWS));
+    let mut y = 62.0;
+    for (i, o) in k.options.iter().enumerate().skip(first).take(PICKER_ROWS) {
+        let h = 40.0;
+        let r = f.rect(x, y, w, h - 4.0);
+        row_panel(p, f, r, i == k.cursor, accent);
+        let name_tint = if o.locked { tint::DIMMED } else { tint::BODY };
+        text(
+            p,
+            ctx,
+            f.at(x + 10.0, y + 4.0),
+            Align2::LEFT_TOP,
+            &BODY,
+            name_tint,
+            &o.name,
+        );
+        if o.equipped {
+            text(
+                p,
+                ctx,
+                f.at(x + w - 8.0, y + 6.0),
+                Align2::RIGHT_TOP,
+                &LIST,
+                accent,
+                "Equipped",
+            );
+        }
+        let mut ex = x + 10.0;
+        for (e, good) in &o.effects {
+            let (t, sign) = if *good {
+                (tint::LOADOUT_GOOD, "+")
+            } else {
+                (tint::LOADOUT_BAD, "-")
+            };
+            let r = text(
+                p,
+                ctx,
+                f.at(ex, y + 23.0),
+                Align2::LEFT_TOP,
+                &TAG,
+                t,
+                &format!("{sign}{e}"),
+            );
+            ex += r.width() / f.ppu + 7.0;
+        }
+        y += h;
+    }
+    if k.options.len() > PICKER_ROWS {
+        text(
+            p,
+            ctx,
+            f.at(x + w, y + 2.0),
+            Align2::RIGHT_TOP,
+            &LIST,
+            tint::LOADOUT_DIM,
+            &format!("{} / {}", k.cursor + 1, k.options.len()),
+        );
+    }
+    if !k.stats.is_empty() {
+        let right_x = f.w - 210.0;
+        let rw = 190.0;
+        p.rect_filled(f.rect(right_x, 62.0, rw, 4.0), 0.0, egui_color(side));
+        text(
+            p,
+            ctx,
+            f.at(right_x, 72.0),
+            Align2::LEFT_TOP,
+            &ITEM,
+            tint::BODY,
+            "Weapon Stats",
+        );
+        stats(p, ctx, f, right_x, 104.0, rw, &k.stats);
+    }
+}
+
 /// Draw the screen over the whole window.
 pub fn draw_loadout(ctx: &egui::Context, m: &LoadoutScreen) {
     let p = ctx.layer_painter(egui::LayerId::new(
@@ -941,9 +1110,10 @@ pub fn draw_loadout(ctx: &egui::Context, m: &LoadoutScreen) {
     ));
     let f = Frame::new(ctx);
     backdrop(&p, &f, m.side);
-    match &m.gunsmith {
-        Some(g) => draw_gunsmith_page(&p, ctx, &f, m, g),
-        None => draw_loadout_page(&p, ctx, &f, m),
+    match (&m.picker, &m.gunsmith) {
+        (Some(k), _) => draw_picker_page(&p, ctx, &f, m, k),
+        (None, Some(g)) => draw_gunsmith_page(&p, ctx, &f, m, g),
+        (None, None) => draw_loadout_page(&p, ctx, &f, m),
     }
     prompts(&p, ctx, &f, &m.prompts);
 }
@@ -1009,6 +1179,9 @@ pub fn sample(gunsmith: bool) -> LoadoutScreen {
             Stat::new("Energy", 0.55, 0.55),
         ],
         gunsmith: None,
+        picker: None,
+        armies: 1,
+        army: 0,
         lock_note: "Locked In When The Match Starts".into(),
         prompts: vec![
             ("A".into(), "Edit Slot".into()),
@@ -1130,9 +1303,61 @@ mod tests {
     }
 
     #[test]
+    fn picker_moves_picks_and_closes() {
+        let mut m = sample(false);
+        let opt = |n: &str| AttachmentOption {
+            name: n.into(),
+            effects: Vec::new(),
+            equipped: false,
+            locked: false,
+        };
+        m.picker = Some(Picker {
+            row: 2,
+            title: "Lethal".into(),
+            options: vec![opt("Thermal Detonator"), opt("Impact Grenade")],
+            cursor: 0,
+            stats: Vec::new(),
+        });
+        let (n, a) = navigate(&m, press(|i| i.down = true));
+        assert_eq!(a, vec![LoadoutAction::PickerCursor(1)]);
+        let (_, a) = navigate(&n, press(|i| i.accept = true));
+        assert_eq!(a, vec![LoadoutAction::Pick { row: 2, option: 1 }]);
+        // Start and the army keys belong to the loadout page only.
+        let (_, a) = navigate(&n, press(|i| i.start = true));
+        assert!(a.is_empty());
+        let (n, a) = navigate(&n, press(|i| i.back = true));
+        assert_eq!(a, vec![LoadoutAction::ClosePicker]);
+        assert!(n.picker.is_none());
+    }
+
+    #[test]
+    fn armies_and_deploy() {
+        let mut m = sample(false);
+        m.armies = 2;
+        let (n, a) = navigate(&m, press(|i| i.right = true));
+        assert_eq!((n.army, a), (1, vec![LoadoutAction::SelectArmy(1)]));
+        let (_, a) = navigate(&n, press(|i| i.start = true));
+        assert_eq!(a, vec![LoadoutAction::Deploy]);
+    }
+
+    #[test]
     fn draws_headless() {
-        for g in [false, true] {
-            let m = sample(g);
+        let mut picking = sample(false);
+        picking.picker = Some(Picker {
+            row: 0,
+            title: "Primary".into(),
+            options: (0..12)
+                .map(|i| AttachmentOption {
+                    name: format!("Weapon {i}"),
+                    effects: vec![("Range".into(), true)],
+                    equipped: i == 3,
+                    locked: false,
+                })
+                .collect(),
+            cursor: 10,
+            stats: vec![Stat::new("Damage", 0.5, 0.6)],
+        });
+        for m in [sample(false), sample(true), picking] {
             let ctx = egui::Context::default();
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 1080.0))),

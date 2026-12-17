@@ -1535,3 +1535,35 @@ fn hunt_orders_the_held_opening_bots_from_the_first_tick() {
         );
     }
 }
+
+/// `[ours]` A custom loadout class (`Sim::add_owned_class`) is its owner
+/// slot's alone: the owner's line-up holds only it, every other slot's
+/// holds the stock classes, bots never draw it, and the stock classes'
+/// weights are the ones a table without it gives.
+#[test]
+fn a_loadout_class_is_its_owners_alone_and_never_a_bots() {
+    let mut stock = class_sim(vec![class(0, None); 6]);
+    stock.ai_alive_cap = 16;
+    let mut s = class_sim(vec![class(0, None); 6]);
+    s.ai_alive_cap = 16;
+    let mine = s.add_owned_class(0, class_w(0, None, 0), 1);
+    assert_eq!(mine, 6);
+    assert_eq!(s.class_owner(0, mine), Some(1));
+    assert_eq!(s.class_owner(0, 0), None);
+    // The owner sees only its own; another player only the stock six.
+    assert_eq!(s.spawn_class_indices(1, 0), vec![mine]);
+    assert_eq!(s.spawn_class_indices(0, 0), (0..6).collect::<Vec<_>>());
+    assert_eq!(s.spawn_class_indices(2, 0), (0..6).collect::<Vec<_>>());
+    // The owner's choice falls to it whatever was picked before.
+    assert_eq!(s.spawn_class_choice(1, 0), Some(mine));
+    // Bots: zero weight, and the stock weights unchanged.
+    let w = s.ai_class_weights(0);
+    assert_eq!(w[mine], 0.0);
+    assert_eq!(&w[..6], &stock.ai_class_weights(0)[..]);
+    for _ in 0..40 {
+        let h = s.spawn_ai(0, Vec3::new(0.0, 0.0, 5.0), 0.0).expect("spawn");
+        assert_ne!(usize::from(s.units[h.index as usize].spec.class), mine);
+    }
+    // The other team's table is untouched.
+    assert_eq!(s.class_owner(1, 0), None);
+}
