@@ -209,7 +209,7 @@ fn attachments() -> Vec<AttachmentDef> {
         ),
         at(
             "Vertical Grip",
-            AttachSlot::Grip,
+            AttachSlot::Underbarrel,
             WeaponMods {
                 bloom: 0.8,
                 ..m()
@@ -312,10 +312,23 @@ fn item_role(w: &WeaponClass) -> WeaponRole {
 /// a secondary (no grip, no stock), none on an item.
 fn slots(role: WeaponRole) -> Vec<AttachSlot> {
     match role {
-        WeaponRole::Primary => AttachSlot::ALL.to_vec(),
+        WeaponRole::Primary => vec![
+            AttachSlot::Optic,
+            AttachSlot::Muzzle,
+            AttachSlot::Underbarrel,
+            AttachSlot::Stock,
+            AttachSlot::Magazine,
+        ],
         WeaponRole::Secondary => vec![AttachSlot::Optic, AttachSlot::Muzzle, AttachSlot::Magazine],
         _ => Vec::new(),
     }
+}
+
+/// Every attachment of `catalog` whose slot is in `slots`.
+fn fitting(catalog: &Catalog, slots: &[AttachSlot]) -> Vec<u16> {
+    (0..catalog.attachments.len() as u16)
+        .filter(|&i| slots.contains(&catalog.attachments[i as usize].slot))
+        .collect()
 }
 
 impl SideCatalog {
@@ -358,12 +371,15 @@ impl SideCatalog {
                 return;
             }
             let i = cat.weapons.len();
+            let slots = slots(role);
+            let attachments = fitting(&cat.catalog, &slots);
             cat.catalog.weapons.push(WeaponDef {
                 name: w.name.clone(),
                 role,
                 class: i,
                 clips,
-                slots: slots(role),
+                slots,
+                attachments,
             });
             cat.labels.push(weapon_label(&w.name));
             cat.weapons.push(w.clone());

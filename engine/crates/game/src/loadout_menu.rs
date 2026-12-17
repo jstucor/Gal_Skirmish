@@ -244,13 +244,18 @@ impl LoadoutMenu {
 
     /// The attachments that fit `slot`, as catalog indices.
     fn fitting(&self, slot: AttachSlot) -> Vec<u16> {
-        self.cur()
-            .cat
-            .catalog
+        let catalog = &self.cur().cat.catalog;
+        let allowed: &[u16] = self
+            .smith
+            .as_ref()
+            .and_then(|s| self.armed(s.row))
+            .and_then(|a| catalog.weapons.get(a.weapon as usize))
+            .map_or(&[], |w| &w.attachments);
+        catalog
             .attachments
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.slot == slot)
+            .filter(|(i, a)| a.slot == slot && allowed.contains(&(*i as u16)))
             .map(|(i, _)| i as u16)
             .collect()
     }
@@ -929,16 +934,21 @@ mod tests {
             base_family: String::new(),
         };
         for (i, (n, role, clip)) in defs.into_iter().enumerate() {
+            let slots = match role {
+                WeaponRole::Primary => AttachSlot::ALL.to_vec(),
+                WeaponRole::Secondary => vec![AttachSlot::Optic],
+                _ => Vec::new(),
+            };
+            let attachments = (0..cat.catalog.attachments.len() as u16)
+                .filter(|&k| slots.contains(&cat.catalog.attachments[k as usize].slot))
+                .collect();
             cat.catalog.weapons.push(WeaponDef {
                 name: n.into(),
                 role,
                 class: i,
                 clips: 4,
-                slots: match role {
-                    WeaponRole::Primary => AttachSlot::ALL.to_vec(),
-                    WeaponRole::Secondary => vec![AttachSlot::Optic],
-                    _ => Vec::new(),
-                },
+                slots,
+                attachments,
             });
             cat.weapons.push(weapon(n, clip));
             cat.looks.push(Default::default());
@@ -981,7 +991,7 @@ mod tests {
         let g = menu.screen().gunsmith.expect("gunsmith");
         assert_eq!(g.slots[0].equipped.as_deref(), Some("3x Holoscope"));
         menu.step(press(|i| i.back = true));
-        assert_eq!(menu.screen().rows[0].attachments, Some((1, 5)));
+        assert_eq!(menu.screen().rows[0].attachments, Some((1, 8)));
         // A passive, then Deploy.
         menu.cursor = 5;
         menu.step(press(|i| i.accept = true));

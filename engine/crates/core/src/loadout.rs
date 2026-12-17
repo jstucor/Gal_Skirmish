@@ -29,19 +29,77 @@ use crate::weapon::WeaponClass;
 pub enum AttachSlot {
     Optic,
     Muzzle,
-    Grip,
-    Stock,
+    Barrel,
+    Body,
+    Underbarrel,
     Magazine,
+    Handle,
+    Stock,
 }
 
 impl AttachSlot {
-    pub const ALL: [AttachSlot; 5] = [
+    /// Cold War's eight gunsmith categories, in its order.
+    pub const ALL: [AttachSlot; 8] = [
         AttachSlot::Optic,
         AttachSlot::Muzzle,
-        AttachSlot::Grip,
-        AttachSlot::Stock,
+        AttachSlot::Barrel,
+        AttachSlot::Body,
+        AttachSlot::Underbarrel,
         AttachSlot::Magazine,
+        AttachSlot::Handle,
+        AttachSlot::Stock,
     ];
+}
+
+/// A Cold War attachment effect the sim cannot express yet. Kept on
+/// [`WeaponMods::extra`] for display and later sim work.
+/// OURS, INTERIM: replace: the sim features in docs/cw-gunsmith.md "Order of
+/// work" step 4 (recoil, ADS time, sprint-to-fire, sway, flinch).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Stat {
+    AdsSpeed,
+    SprintToFire,
+    AimWalkSpeed,
+    MoveSpeed,
+    SprintSpeed,
+    ShootingMoveSpeed,
+    VerticalRecoil,
+    HorizontalRecoil,
+    AimStability,
+    FlinchResistance,
+    CenteringSpeed,
+    HipAccuracy,
+    BulletVelocity,
+    DamageRange,
+    MeleeSpeed,
+    EquipmentDropChance,
+    BulletPenetration,
+    FireRate,
+}
+
+impl Stat {
+    pub fn label(self) -> &'static str {
+        match self {
+            Stat::AdsSpeed => "Aim down sight speed",
+            Stat::SprintToFire => "Sprint to fire speed",
+            Stat::AimWalkSpeed => "Aim walking speed",
+            Stat::MoveSpeed => "Movement speed",
+            Stat::SprintSpeed => "Sprint speed",
+            Stat::ShootingMoveSpeed => "Shooting movement speed",
+            Stat::VerticalRecoil => "Vertical recoil control",
+            Stat::HorizontalRecoil => "Horizontal recoil control",
+            Stat::AimStability => "Aim stability",
+            Stat::FlinchResistance => "Flinch resistance",
+            Stat::CenteringSpeed => "Recoil centering speed",
+            Stat::HipAccuracy => "Hip fire accuracy",
+            Stat::BulletVelocity => "Bullet velocity",
+            Stat::DamageRange => "Damage range",
+            Stat::MeleeSpeed => "Melee quickness",
+            Stat::EquipmentDropChance => "Equipment drop chance",
+            Stat::BulletPenetration => "Bullet penetration",
+            Stat::FireRate => "Fire rate",
+        }
+    }
 }
 
 /// The most attachments each weapon takes (Cold War: five on the primary,
@@ -76,22 +134,38 @@ pub struct WeaponMods {
     pub ai_bubble: f32,
     /// Removes the muzzle flash (suppressor, flash hider).
     pub no_flash: bool,
+    /// Factor on the ordnance's `max_damage` (1.0 = none).
+    pub damage: f32,
+    /// Extra starting clips (Cold War "max starting ammo"); added by
+    /// [`build`] to the weapon's clips, never to an unlimited weapon.
+    pub clips: i32,
+    /// Effects the sim cannot express yet, signed percent as on the wiki
+    /// (+7.0 = "+7% vertical recoil control"). Display only.
+    pub extra: &'static [(Stat, f32)],
+}
+
+impl WeaponMods {
+    /// No change.
+    pub const NONE: WeaponMods = WeaponMods {
+        zoom: None,
+        spread: 1.0,
+        bloom: 1.0,
+        recover: 1.0,
+        clip: 0,
+        reload: 1.0,
+        range: 1.0,
+        falloff: 1.0,
+        ai_bubble: 1.0,
+        no_flash: false,
+        damage: 1.0,
+        clips: 0,
+        extra: &[],
+    };
 }
 
 impl Default for WeaponMods {
     fn default() -> Self {
-        Self {
-            zoom: None,
-            spread: 1.0,
-            bloom: 1.0,
-            recover: 1.0,
-            clip: 0,
-            reload: 1.0,
-            range: 1.0,
-            falloff: 1.0,
-            ai_bubble: 1.0,
-            no_flash: false,
-        }
+        Self::NONE
     }
 }
 
@@ -119,6 +193,7 @@ impl WeaponMods {
         }
         w.reload_time *= self.reload;
         w.ordnance.velocity *= self.range;
+        w.ordnance.max_damage *= self.damage;
         if let Some(f) = &mut w.ordnance.falloff {
             f.start_time *= self.falloff;
         }
@@ -244,6 +319,9 @@ pub struct WeaponDef {
     pub clips: u32,
     /// The attachment slots this weapon has (a pistol has no stock).
     pub slots: Vec<AttachSlot>,
+    /// Indices into [`Catalog::attachments`] this weapon may take. Explicit:
+    /// empty means none, not everything.
+    pub attachments: Vec<u16>,
 }
 
 /// Everything a side's soldiers can be built from. Indices in a
@@ -343,6 +421,8 @@ pub enum LoadoutError {
     WrongRole,
     /// An attachment for a slot the weapon does not have.
     NoSuchSlot,
+    /// An attachment not in the weapon's own list.
+    NotForWeapon,
     /// Two attachments in one slot.
     SlotTaken,
     TooManyAttachments,
@@ -386,6 +466,9 @@ impl Loadout {
                 }
                 if !w.slots.contains(&at.slot) {
                     return Err(LoadoutError::NoSuchSlot);
+                }
+                if !w.attachments.contains(&i) {
+                    return Err(LoadoutError::NotForWeapon);
                 }
                 if taken.contains(&at.slot) {
                     return Err(LoadoutError::SlotTaken);
@@ -509,13 +592,17 @@ pub fn build(
             .collect::<Result<_, _>>()?;
         ats.sort_by_key(|at| at.slot);
         let mut name = wc.name.clone();
+        let mut clips = w.clips;
         for at in ats {
             at.mods.apply(&mut wc);
+            if clips > 0 {
+                clips = (clips as i64 + at.mods.clips as i64).max(1) as u32;
+            }
             name.push('+');
             name.push_str(&at.name);
         }
         wc.name = name;
-        Ok((add(wc), w.clips))
+        Ok((add(wc), clips))
     };
 
     let (primary, primary_clips) = fit(&loadout.primary)?;
@@ -590,6 +677,7 @@ mod tests {
             class,
             clips: 4,
             slots: slots.to_vec(),
+            attachments: Vec::new(),
         }
     }
 
@@ -600,7 +688,7 @@ mod tests {
             slot,
             mods,
         };
-        Catalog {
+        let mut c = Catalog {
             weapons: vec![
                 wdef("carbine", WeaponRole::Primary, 0, &AttachSlot::ALL),
                 wdef(
@@ -633,7 +721,7 @@ mod tests {
                 ),
                 at(
                     "grip",
-                    Grip,
+                    Underbarrel,
                     WeaponMods {
                         bloom: 0.8,
                         ..Default::default()
@@ -696,7 +784,14 @@ mod tests {
                     mods: SoldierMods::default(),
                 },
             ],
+        };
+        // Each weapon takes every attachment whose slot it has.
+        for w in &mut c.weapons {
+            w.attachments = (0..c.attachments.len() as u16)
+                .filter(|&i| w.slots.contains(&c.attachments[i as usize].slot))
+                .collect();
         }
+        c
     }
 
     fn classes() -> Vec<WeaponClass> {
@@ -762,7 +857,7 @@ mod tests {
         // Two clones: the primary and the secondary had attachments.
         assert_eq!(reg.len(), 8);
         let p = &reg[c.weapon_class];
-        assert_eq!(p.name, "carbine+holo3x+hider+grip+stock+cell");
+        assert_eq!(p.name, "carbine+holo3x+hider+grip+cell+stock");
         assert_eq!(p.zoom_max, 3.0);
         assert_eq!(p.rounds_per_clip, 50);
         assert!((p.reload_time - 2.2).abs() < 1e-6);
@@ -804,6 +899,100 @@ mod tests {
         })
         .unwrap();
         assert_eq!(wa, wb);
+    }
+
+    #[test]
+    fn weapon_refuses_attachment_outside_its_list() {
+        let mut cat = catalog();
+        cat.weapons[5].attachments.retain(|&i| i != 0);
+        let pool = Pool::open(&cat, breacher());
+        let mut l = breacher();
+        l.primary = Armed {
+            weapon: 5,
+            attachments: vec![0],
+        };
+        assert_eq!(l.validate(&cat, &pool), Err(LoadoutError::NotForWeapon));
+        l.primary.attachments = vec![5];
+        assert_eq!(l.validate(&cat, &pool), Ok(()));
+        // An empty list means none, not everything.
+        cat.weapons[5].attachments.clear();
+        assert_eq!(l.validate(&cat, &pool), Err(LoadoutError::NotForWeapon));
+    }
+
+    #[test]
+    fn same_name_different_numbers_per_weapon() {
+        let mut cat = catalog();
+        cat.attachments.push(AttachmentDef {
+            name: "cell".into(),
+            slot: AttachSlot::Magazine,
+            mods: WeaponMods {
+                clip: 40,
+                ..Default::default()
+            },
+        });
+        // carbine takes cell (4), rifle takes the second "cell" (6).
+        cat.weapons[5].attachments.retain(|&i| i != 4);
+        cat.weapons[5].attachments.push(6);
+        let pool = Pool::open(&cat, breacher());
+        let mk = |weapon, at| Loadout {
+            primary: Armed {
+                weapon,
+                attachments: vec![at],
+            },
+            ..Default::default()
+        };
+        let (a, b) = (mk(0, 4), mk(5, 6));
+        assert_eq!(a.validate(&cat, &pool), Ok(()));
+        assert_eq!(b.validate(&cat, &pool), Ok(()));
+        assert_eq!(mk(0, 6).validate(&cat, &pool), Err(LoadoutError::NotForWeapon));
+        let mut reg = classes();
+        let ca = build(&base(), &a, &cat, &classes(), |w| {
+            reg.push(w);
+            reg.len() - 1
+        })
+        .unwrap();
+        let cb = build(&base(), &b, &cat, &classes(), |w| {
+            reg.push(w);
+            reg.len() - 1
+        })
+        .unwrap();
+        assert_eq!(reg[ca.weapon_class].rounds_per_clip, 50);
+        assert_eq!(reg[cb.weapon_class].rounds_per_clip, 70);
+    }
+
+    #[test]
+    fn damage_and_clips_apply() {
+        let mut cat = catalog();
+        cat.attachments.push(AttachmentDef {
+            name: "overcharge".into(),
+            slot: AttachSlot::Barrel,
+            mods: WeaponMods {
+                damage: 1.25,
+                clips: 2,
+                extra: &[(Stat::VerticalRecoil, 7.0)],
+                ..Default::default()
+            },
+        });
+        cat.weapons[0].slots.push(AttachSlot::Barrel);
+        cat.weapons[0].attachments.push(6);
+        let mut w = weapon("x");
+        w.ordnance.max_damage = 40.0;
+        WeaponMods {
+            damage: 1.25,
+            ..Default::default()
+        }
+        .apply(&mut w);
+        assert_eq!(w.ordnance.max_damage, 50.0);
+        assert_eq!(Stat::VerticalRecoil.label(), "Vertical recoil control");
+        let l = Loadout {
+            primary: Armed {
+                weapon: 0,
+                attachments: vec![6],
+            },
+            ..Default::default()
+        };
+        let c = build(&base(), &l, &cat, &classes(), |_| 9).unwrap();
+        assert_eq!(c.total_clips, 6);
     }
 
     #[test]
