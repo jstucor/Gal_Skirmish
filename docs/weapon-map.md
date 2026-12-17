@@ -1,276 +1,185 @@
-# Weapon map: Battlefront II (2005) to Black Ops Cold War
+# Weapon map: Black Ops Cold War to Star Wars
 
-Every infantry weapon for all four factions is matched to the Black Ops
-Cold War gun that plays most like it. The match tells whoever tunes a
-weapon (a person or an agent) what it should feel like and which Cold War
-gunsmith options it should get.
+Every Black Ops Cold War gun gets exactly one Star Wars blaster that plays
+like it. The Cold War gun is the reference for that blaster's feel and its
+gunsmith options. Players change range, zoom and the rest through
+attachments, so each match is the base gun only.
 
-It feeds the loadout catalog (`core/src/loadout.rs`, `docs/loadout-sync.md`).
-It is a reference for feel, not a source of numbers. Tune from the BF2 ODF
-values and playtest; never copy Cold War stats into the game.
+Rules (Jacob, 2026-12-17):
 
-## Where the weapons come from
+- Map from Cold War to Star Wars: every Cold War gun is covered once.
+- One Cold War gun per blaster, never "gun + attachment".
+- No award weapons in this game.
+- Don't map consumables or gear: grenades, mines, detpacks, turrets, recon
+  droids, dispensers, jetpacks and the like stay as they are in BF2.
+- Burst rifles only go where Cold War has a burst gun (M16, AUG, CARV.2,
+  KSP 45, Diamatti), on the Republic and the CIS. The Empire and the Rebels
+  take more SMGs instead.
 
-- **Stock**: shipped with Battlefront II (2005).
-- **Award**: the stock medal weapons (elite rifle, precision pistol, beam
-  rifle, flechette shotgun). Each faction has its own copy.
-- **Our mod**: the weapons we designed for the roster overhaul (Claude Doc
-  "SWBF2 Roster Overhaul", Nov 2026): SMGs, burst rifles, semi-auto
-  rifles, fast and slow LMGs, revolvers, burst pistols, grenade launchers,
-  the full-auto shotgun and the chain guns. Their ODFs are in Jacob's mod
-  folder on his laptop. Names here are design names until that agent fills
-  in the real class names.
-- **Other mods**: candidates to bring in later (see the end).
+It feeds the loadout catalog (`core/src/loadout.rs`). It is a reference for
+feel, not a source of numbers. Tune from the ODFs and playtest; never copy
+Cold War stats into the game.
 
-## How to read it
+**Source** column: **Stock** means shipped with BF2 (2005), with its ODF.
+**Our mod** means the roster-overhaul weapons in Jacob's mod folder (real
+class names to fill in). **New** means a blaster to make, named after a
+canon Star Wars weapon.
 
-- **ODF**: the weapon class name. ✓ means OpenBF's own code uses the name.
-  ? means it's expected but unconfirmed; check it in the faction's
-  `side/*.lvl`. "mod" means it's our mod's class.
-- **Cold War match**: the gun whose role and handling fit best. Within a
-  faction each weapon gets its own match where possible, so the guns don't
-  feel the same. Across factions, a match can repeat.
-- **Our slots**: which of the five attachment slots in `core::loadout`
-  (`AttachSlot`) the weapon takes: Optic, Muzzle, Grip, Stock, Magazine.
-- **Heat weapons**: most BF2 pistols, chain guns and LMGs overheat instead
-  of using clips. On those, the Magazine slot means heat capacity. Adding
-  that to `WeaponMods` is still to do.
+## Assault rifles
 
-## Star Wars only (no match, kept as they are)
-
-These have no real Cold War counterpart. Leave them unmapped and tune them
-on their own.
-
-| Weapon | ODF | Faction |
-|---|---|---|
-| Wrist blaster (Super Battle Droid) | `cis_weap_inf_wrist_blaster` ✓ | CIS |
-| Wrist rocket | `cis_weap_inf_wrist_rocket` ✓, `imp_weap_inf_wrist_rocket` ✓ | CIS |
-| Droideka twin repeaters | `cis_weap_inf_repeater` ✓ | CIS |
-| Droideka shield | `cis_weap_inf_droideka_shield` ✓ | CIS |
-| Arc caster (charged electric blast that chains between targets) | `imp_weap_inf_arccaster` ✓ | Empire |
-| Incinerator (Bothan flame beam) | `all_weap_inf_incinerator` ✓ | Rebels |
-| Electrostaff (MagnaGuard, our mod) | mod, from `cis_weap_inf_doublesabre` ✓ | CIS |
-| Fusion cutter, jetpack, jump pack, stealth | tools and movement | All |
-
-## Republic
-
-| Weapon | Source | ODF | Role | Cold War match | Alt | Why | Our slots |
-|---|---|---|---|---|---|---|---|
-| DC-15A blaster rifle | Stock | `rep_weap_inf_rifle` ✓ | Infantry A | **XM4** | M16 | The balanced default AR | All five |
-| DC-15S carbine (SMG) | Our mod | mod | Infantry B | **MP5** | Milano 821 | The balanced default SMG, for Brotherhood's "standard" | Optic, Muzzle, Grip, Stock, Magazine |
-| Elite rifle | Award | `rep_weap_award_rifle` ✓ | Award | **FFAR 1** | Groza | Very fast fire, two bolts at a time | All five |
-| DC-15x sniper rifle | Stock | `rep_weap_inf_sniperrifle` ✓ | Specialist A | **LW3 – Tundra** | Pelington 703 | Bolt-action, very fast projectile | Optic, Muzzle, Stock, Magazine |
-| Semi-auto rifle (DMR) | Our mod | mod | Specialist B | **DMR 14** | Type 63 | Standard semi-auto marksman rifle | All five |
-| Beam rifle | Award | `rep_weap_award_sniper_rifle` ✓ | Award | **Swiss K31** | M82 | Powerful, fast to aim, one zoom, short range | Optic, Muzzle, Magazine |
-| Gunner LMG (fast) | Our mod | mod | Heavy A | **Stoner 63** | RPD | Light, fast-firing, accurate LMG | All five (heat) |
-| Demolisher LMG (slow, small blast) | Our mod | mod | Heavy B | **M60** | MG 82 | Heavy, slow-firing hard hitter; the blast is ours | Optic, Grip, Stock, Magazine (heat) |
-| Z-6 chain gun | Stock (Clone Commander), our mod (ARC Trooper) | `rep_weap_inf_chaingun` ✓ | Special | **Death Machine** (scorestreak minigun) | MG 82 | Spin-up then a wall of fire, overheats | Grip, Magazine (heat) |
-| Shotgun | Stock | `rep_weap_inf_shotgun` ✓ | Heavy A (our mod) | **Hauer 77** | Gallo SA12 | Pump action, big damage per shot | Muzzle, Grip, Stock, Magazine |
-| Flechette shotgun | Award | `rep_weap_award_shotgun` ✓ | Award | **Streetsweeper** | Gallo SA12 | Fast-firing for a shotgun, one-hit to the chest | Muzzle, Grip, Magazine |
-| DC-15s blaster pistol | Stock | `rep_weap_inf_pistol` ✓ | Sidearm | **1911** | — | Plain semi-auto sidearm | Optic, Muzzle, Magazine (heat) |
-| DC-17 long-range pistol | Our mod | mod | Infantry B | **1911** (long barrel) | Magnum | Precise sidearm that reaches further | Optic, Muzzle, Magazine |
-| Commando pistol | Stock | `rep_weap_inf_commando_pistol` ✓ | Jet Trooper | **Magnum** | — | Heavier and slower than the DC-15s | Optic, Muzzle, Magazine (heat) |
-| Revolver | Our mod | mod | Officer B | **Magnum** | — | A revolver | Optic, Muzzle |
-| Precision pistol | Award | `rep_weap_award_pistol` ✓ | Award | **AMP63** | — | Fast-firing, very accurate pistol | Optic, Muzzle, Magazine |
-| Dual pistols | Our mod | mod | Jump Trooper (Float) | **1911 with Akimbo** | AMP63 Akimbo | Cold War's dual-wield pistol attachment | Muzzle, Magazine |
-| PLX rocket launcher | Stock | `rep_weap_inf_rocket_launcher` ✓ | Heavy B | **Cigma 2** | RPG-7 | Lock-on launcher | Optic only |
-| Fast-firing rocket launcher | Our mod | mod | Jump Trooper (Float), Clone Commander | **Cigma 2** (fast reload) | RPG-7 | The PLX with a quicker reload | Optic, Magazine |
-| Guided rocket launcher | Award | `rep_weap_award_rocket_launcher` ✓ | Award | **RPG-7** | Cigma 2 | Steered rocket | Optic only |
-| Grenade launcher | Our mod | mod | Officer A | **M79** | — | Single-shot arcing explosive; 2× vehicle damage is ours | Optic, Magazine |
-| EMP launcher | Stock | `rep_weap_inf_emp_launcher` ✓ | Jet Trooper | **R1 Shadowhunter** (explosive bolts) | M79 | Several explosive shots per clip | Optic, Magazine |
-| V-1 thermal detonator | Stock | `rep_weap_inf_thermaldetonator` ✓ | Lethal | **Frag** | Semtex | | — |
-| Mines | Stock | `rep_weap_inf_mine_dispenser` ✓ | Lethal | **Proximity Mine** | — | | — |
-| Detpack | Stock | `rep_weap_inf_detpack` ✓ | Lethal | **C4** | — | | — |
-| Auto-turret | Stock | `rep_weap_inf_autoturret_dispenser` ✓ | Field | **Sentry Turret** | — | | — |
-| Health and ammo dispenser | Stock | `rep_weap_inf_equip_sm` ✓ | Field | **Assault Pack** | — | | — |
-| Recon droid | Stock | `rep_weap_inf_remotedroid` ✓ | Field | **RC-XD** | — | Remote, shoots, self-destructs | — |
-
-## CIS
-
-| Weapon | Source | ODF | Role | Cold War match | Alt | Why | Our slots |
-|---|---|---|---|---|---|---|---|
-| E-5 blaster rifle (B1) | Stock | `cis_weap_inf_rifle` ✓ | Infantry A | **AK-47** | QBZ-83 | Endless Numbers' bigger-clip AR; the B1 placeholder's rifle | All five |
-| 3-burst rifle | Our mod | mod | Infantry B | **M16** | CARV.2 | Three-round burst tactical rifle | All five |
-| Elite rifle | Award | `cis_weap_award_rifle` ✓ | Award | **FFAR 1** | Groza | | All five |
-| Sniper rifle | Stock | `cis_weap_inf_sniperrifle` ✓ | Specialist A | **Pelington 703** | LW3 – Tundra | Bolt-action; differs from the Republic | Optic, Muzzle, Stock, Magazine |
-| Semi-auto rifle (larger magazine) | Our mod | mod | Specialist B | **CARV.2** | Type 63 | Tactical rifle with a very large magazine | All five |
-| Beam rifle | Award | `cis_weap_award_sniper_rifle` ✓ | Award | **Swiss K31** | M82 | | Optic, Muzzle, Magazine |
-| Gunner LMG (slow to overheat) | Our mod | mod | Heavy A | **RPD** | Stoner 63 | Long belt, keeps firing | All five (heat) |
-| Demolisher LMG | Our mod | mod | Heavy B | **M60** | MG 82 | | Optic, Grip, Stock, Magazine (heat) |
-| Shotgun | Stock | `cis_weap_inf_shotgun` ✓ | Heavy A (our mod) | **Gallo SA12** | Hauer 77 | Semi-auto shotgun; differs from the Republic | Muzzle, Grip, Stock, Magazine |
-| Flechette shotgun | Award | `cis_weap_award_shotgun` ✓ | Award | **Streetsweeper** | Gallo SA12 | | Muzzle, Grip, Magazine |
-| E-5 blaster pistol | Stock | `cis_weap_inf_pistol` ✓ | Sidearm | **1911** | — | | Optic, Muzzle, Magazine (heat) |
-| 3-burst pistol | Our mod | mod | Infantry B, Officer B | **Diamatti** | — | Burst pistol | Optic, Muzzle, Magazine |
-| Tri-shot | Stock | `cis_weap_inf_wrist_trishot` ✓ | Super Battle Droid | **Marshal** (shotgun pistol) | — | Three bolts in a spread per shot | Magazine (heat) |
-| Precision pistol | Award | `cis_weap_award_pistol` ✓ | Award | **AMP63** | — | | Optic, Muzzle, Magazine |
-| E-60R missile launcher | Stock | `cis_weap_inf_rocket_launcher` ✓ | Heavy B | **RPG-7** | Cigma 2 | | Optic only |
-| Bulldog RLR (several curving rockets) | Stock | `cis_weap_inf_bulldog` ✓ | MagnaGuard | **RPG-7** | Cigma 2 | | Optic only |
-| Guided rocket launcher | Award | `cis_weap_award_rocket_launcher` ✓ | Award | **RPG-7** | Cigma 2 | | Optic only |
-| Grenade launcher (faster fire) | Our mod | mod | Officer A | **M79** | — | | Optic, Magazine |
-| Radiation launcher (lingering blast) | Stock | `cis_weap_inf_mortar_launcher` ✓ | MagnaGuard | **M79** | Molotov | | Optic, Magazine |
-| Thermal detonator | Stock | `cis_weap_inf_thermaldetonator` ✓ | Lethal | **Frag** | Semtex | | — |
-| Mines | Stock | `cis_weap_inf_mine_dispenser` ✓ | Lethal | **Proximity Mine** | — | | — |
-| Detpack | Stock | `cis_weap_inf_detpack` ✓ | Lethal | **C4** | — | | — |
-| Neuro poison | Stock | `cis_weap_inf_debuff_poison` ✓ | Tactical | **Nova Gas** | Gas Mine | Damage over time in an area | — |
-| Auto-turret | Stock | `cis_weap_inf_autoturret_dispenser` ✓ | Field | **Sentry Turret** | — | | — |
-| Health and ammo dispenser | Stock | `cis_weap_inf_equip_med` ✓ | Field | **Assault Pack** | — | | — |
-| Recon droid | Stock | `cis_weap_inf_remotedroid` ✓ | Field | **RC-XD** | — | | — |
-
-## Empire
-
-| Weapon | Source | ODF | Role | Cold War match | Alt | Why | Our slots |
-|---|---|---|---|---|---|---|---|
-| E-11 blaster rifle | Stock | `imp_weap_inf_rifle` ✓ | Infantry A | **Krig 6** | EM2 | Iron Discipline's most accurate AR | All five |
-| 5-burst rifle | Our mod | mod | Infantry B | **M16** (5-round burst) | CARV.2 | Burst tactical rifle; five-round burst is ours | All five |
-| Elite rifle | Award | `imp_weap_award_rifle` ✓ | Award | **FFAR 1** | Groza | | All five |
-| Scout sniper rifle | Stock | `imp_weap_inf_sniperrifle` ✓ | Specialist A | **ZRG 20mm** | M82 | Longest zoom, heaviest hit | Optic, Muzzle, Stock, Magazine |
-| Semi-auto rifle (highest damage) | Our mod | mod | Specialist B | **AUG** | DMR 14 | Hard-hitting semi-auto | All five |
-| Beam rifle | Award | `imp_weap_award_sniper_rifle` ✓ | Award | **Swiss K31** | M82 | | Optic, Muzzle, Magazine |
-| DLT-19 gunner LMG (fast) | Our mod | mod | Heavy A | **MG 82** | RPD | MG3-style fast LMG, like the film's MG 34-based DLT-19 | All five (heat) |
-| Demolisher LMG | Our mod | mod | Heavy B | **M60** | MG 82 | | Optic, Grip, Stock, Magazine (heat) |
-| Enforcer chain gun | Our mod | mod | Dark Trooper (Enforcer) | **Death Machine** | MG 82 | Faster fire, tighter spread than the Republic's | Grip, Magazine (heat) |
-| Shotgun | Stock | `imp_weap_inf_shotgun` ✓ | Heavy A (our mod) | **Hauer 77** | Gallo SA12 | | Muzzle, Grip, Stock, Magazine |
-| Full-auto shotgun | Our mod | mod | Officer (Regulator) | **Streetsweeper** | Gallo SA12 | Rapid-fire drum shotgun | Muzzle, Grip, Magazine |
-| Flechette shotgun | Award | `imp_weap_award_shotgun` ✓ | Award | **Gallo SA12** | Streetsweeper | | Muzzle, Grip, Magazine |
-| Blast cannon | Award | `imp_weap_award_blast_cannon` ✓ | Award | **.410 Ironhide** | Hauer 77 | Five or six bolts at once, short range | Muzzle, Grip, Magazine |
-| Blaster pistol | Stock | `imp_weap_inf_pistol` ✓ | Sidearm | **1911** | — | | Optic, Muzzle, Magazine (heat) |
-| 5-burst pistol | Our mod | mod | Infantry B, Officer B, Dark Troopers | **Diamatti** (5-round burst) | — | | Optic, Muzzle, Magazine |
-| Commando pistol | Stock | `imp_weap_inf_commando_pistol` ✓ | Special | **Magnum** | — | | Optic, Muzzle, Magazine (heat) |
-| Sonic blaster (short range, 7 per clip) | Stock | `imp_weap_inf_sonic_blaster` ✓ | Officer | **Marshal** (shotgun pistol) | — | Short-range spread sidearm | Magazine |
-| Precision pistol | Award | `imp_weap_award_pistol` ✓ | Award | **AMP63** | — | | Optic, Muzzle, Magazine |
-| Rocket launcher | Stock | `imp_weap_inf_rocket_launcher` ✓ | Heavy B, Striker | **RPG-7** | Cigma 2 | | Optic only |
-| Guided rocket launcher | Award | `imp_weap_award_rocket_launcher` ✓ | Award | **Cigma 2** | RPG-7 | | Optic only |
-| Mortar launcher (5 per clip) | Stock | `imp_weap_inf_mortar_launcher` ✓ | Officer A | **M79** | — | | Optic, Magazine |
-| Thermal detonator | Stock | `imp_weap_inf_thermaldetonator` ✓ | Lethal | **Frag** | Semtex | | — |
-| Mines | Stock | `imp_weap_inf_mine_dispenser` ✓ | Lethal | **Proximity Mine** | — | | — |
-| Detpack | Stock | `imp_weap_inf_detpack` ✓ | Lethal | **C4** | — | | — |
-| Time bomb | Stock | `imp_weap_inf_timebomb` ✓ | Lethal | **C4** (fused) | — | Fixed fuse instead of remote | — |
-| Auto-turret | Stock | `imp_weap_inf_autoturret_dispenser` ✓ | Field | **Sentry Turret** | — | | — |
-| Recon droid | Stock | `imp_weap_inf_remotedroid` ✓ | Field | **RC-XD** | — | | — |
-
-## Rebels
-
-| Weapon | Source | ODF | Role | Cold War match | Alt | Why | Our slots |
-|---|---|---|---|---|---|---|---|
-| Blaster rifle | Stock | `all_weap_inf_rifle` ✓ | Infantry A | **Groza** | QBZ-83 | Guerrilla's fastest-firing AR | All five |
-| SMG | Our mod | mod | Infantry B | **MAC-10** | AK-74u | Very fast, close-range SMG | Optic, Muzzle, Grip, Stock, Magazine |
-| Bothan SMG | Our mod | mod | Bothan Spy | **LC10** | MAC-10 | Second SMG so the spy differs from Infantry B | Optic, Muzzle, Grip, Stock, Magazine |
-| Elite rifle | Award | `all_weap_award_rifle` ✓ | Award | **FFAR 1** | Groza | | All five |
-| Sniper rifle | Stock | `all_weap_inf_sniperrifle` ✓ | Specialist A | **M82** | Pelington 703 | Semi-auto sniper: fastest follow-up | Optic, Muzzle, Stock, Magazine |
-| Semi-auto rifle (fastest follow-up) | Our mod | mod | Specialist B | **Type 63** | DMR 14 | Quick semi-auto | All five |
-| Beam rifle | Award | `all_weap_award_sniper_rifle` ✓ | Award | **Swiss K31** | — | | Optic, Muzzle, Magazine |
-| Gunner LMG (fast) | Our mod | mod | Heavy A | **Stoner 63** | RPD | | All five (heat) |
-| Demolisher LMG | Our mod | mod | Heavy B | **M60** | MG 82 | | Optic, Grip, Stock, Magazine (heat) |
-| Wookiee chain gun (tight spread) | Our mod | mod | Wookiee Heavy | **Death Machine** | MG 82 | | Grip, Magazine (heat) |
-| Shotgun | Stock | `all_weap_inf_shotgun` ✓ | Heavy A (our mod) | **.410 Ironhide** | Hauer 77 | Semi-auto tube shotgun; differs from the other three | Muzzle, Grip, Stock, Magazine |
-| Flechette shotgun | Award | `all_weap_award_shotgun` ✓ | Award | **Streetsweeper** | Gallo SA12 | | Muzzle, Grip, Magazine |
-| Blast cannon | Award | `all_weap_award_blast_cannon` ✓ | Award | **.410 Ironhide** | Hauer 77 | | Muzzle, Grip, Magazine |
-| DL-44 blaster pistol | Stock | `all_weap_inf_pistol` ✓ | Sidearm | **Magnum** | 1911 | Heavy blaster pistol | Optic, Muzzle, Magazine (heat) |
-| Long-range pistol | Our mod | mod | Infantry B | **1911** (long barrel) | — | | Optic, Muzzle, Magazine |
-| Revolver | Our mod | mod | Officer B | **Magnum** | — | | Optic, Muzzle |
-| Two fast pistols | Our mod | mod | Rebel Commander | **AMP63 with Akimbo** | — | | Muzzle, Magazine |
-| Precision pistol | Award | `all_weap_award_pistol` ✓ | Award | **AMP63** | — | | Optic, Muzzle, Magazine |
-| Bowcaster (charge for fewer, stronger bolts) | Stock | `all_weap_inf_bowcaster` ✓ | Wookiee | **R1 Shadowhunter** (crossbow) | — | Crossbow with a charged shot | Optic, Magazine |
-| Rocket launcher | Stock | `all_weap_inf_rocket_launcher` ✓ | Heavy B | **Cigma 2** | RPG-7 | | Optic only |
-| Guided rocket launcher | Award | `all_weap_award_rocket_launcher` ✓ | Award | **RPG-7** | Cigma 2 | | Optic only |
-| Grenade launcher (5 per clip) | Stock (Wookiee), our mod (Officer A) | `all_weap_inf_mortar_launcher` ✓ | Officer A | **M79** | — | 2.5× vehicle damage is ours | Optic, Magazine |
-| Thermal detonator | Stock | `all_weap_inf_thermaldetonator` ✓ | Lethal | **Frag** | Semtex | | — |
-| Mines | Stock | `all_weap_inf_mine_dispenser` ✓ | Lethal | **Proximity Mine** | — | | — |
-| Detpack | Stock | `all_weap_inf_detpack` ✓ | Lethal | **C4** | — | | — |
-| Time bomb (5 s fuse) | Stock | `all_weap_inf_timebomb` ✓ | Lethal | **C4** (fused) | — | | — |
-| Auto-turret | Stock | `all_weap_inf_autoturret_dispenser` ✓ | Field | **Sentry Turret** | — | | — |
-| Health and ammo dispenser | Stock | `all_weap_inf_equip_med` ✓ | Field | **Assault Pack** | — | | — |
-| Recon droid | Stock | `all_weap_inf_remotedroid` ✓ | Field | **RC-XD** | — | | — |
-
-## Coverage
-
-With our mod's weapons, every Cold War primary type has blasters on every
-faction:
-
-| Cold War type | Republic | CIS | Empire | Rebels |
+| Cold War | Plays like | Star Wars blaster | Faction | Source |
 |---|---|---|---|---|
-| Assault rifle | DC-15A | E-5 | E-11 | Blaster rifle |
-| SMG | DC-15S | — | — | SMG, Bothan SMG |
-| Tactical rifle | DMR | 3-burst, DMR | 5-burst, DMR | DMR |
-| LMG | Gunner, Demolisher | Gunner, Demolisher | Gunner, Demolisher | Gunner, Demolisher |
-| Sniper | DC-15x, beam rifle | Sniper, beam rifle | Scout sniper, beam rifle | Sniper, beam rifle |
-| Shotgun | Shotgun, flechette | Shotgun, flechette | Shotgun, full-auto, flechette, blast cannon | Shotgun, flechette, blast cannon |
-| Pistol | 4 | 3 | 4 | 4 |
-| Launcher | PLX, fast RPG, GL, EMP | E-60R, Bulldog, GL, radiation | Rocket, mortar | Rocket, GL, bowcaster |
+| XM4 | Balanced all-rounder | DC-15A blaster rifle | Republic | Stock `rep_weap_inf_rifle` |
+| QBZ-83 | Low recoil, steady | DC-17m (rifle config) | Republic | New |
+| AK-47 | Hard hitting, kicks | E-5 blaster rifle | CIS | Stock `cis_weap_inf_rifle` |
+| FARA 83 | Fast fire, big mag | E-5 rapid rifle | CIS | New |
+| EM2 | Heavy hitting, slower fire | E-5C heavy rifle | CIS | New |
+| Krig 6 | Accurate, controlled | E-11 blaster rifle | Empire | Stock `imp_weap_inf_rifle` |
+| C58 | Big damage, slow fire | E-22 blaster rifle | Empire | New |
+| Vargo 52 | Steady mid-range | E-10 blaster rifle | Empire | New |
+| FFAR 1 | Fastest fire, small mag | A280 blaster rifle | Rebels | Stock `all_weap_inf_rifle` |
+| Groza | Compact, fast | A280-CFE (carbine config) | Rebels | New |
+| Grav | Mid-range all-rounder | A295 blaster rifle | Rebels | New |
 
-Gaps: the CIS and the Empire have no SMG. By design they use burst rifles
-in that slot. If Strike Team wants an SMG on every side, the first picks
-from other mods are an E-5s-style compact for the CIS (Cold War match
-**AK-74u**) and an E-11 carbine for the Empire (**KSP 45**, a burst SMG).
+## SMGs
+
+| Cold War | Plays like | Star Wars blaster | Faction | Source |
+|---|---|---|---|---|
+| MP5 | Balanced SMG | DC-15S carbine | Republic | Our mod (Infantry B) |
+| Milano 821 | Slower fire, harder hits | DC-19 stealth carbine | Republic | New |
+| KSP 45 | 3-round burst SMG | DC-15S burst carbine | Republic | New |
+| AK-74u | Hard-hitting SMG | E-5 carbine | CIS | New |
+| PPSh-41 | Huge drum, very fast | E-5 drum carbine | CIS | New |
+| OTs 9 | Compact, fast | EC-17 compact blaster | Empire | New |
+| TEC-9 | Light, quick | E-11D carbine | Empire | New |
+| LAPA | Steady, mid-range SMG | RK-3 blaster carbine | Empire | New |
+| UGR | Long-reach SMG | E-11 riot carbine | Empire | New |
+| Bullfrog | Big mag, good range | DH-17 blaster carbine | Rebels | New |
+| MAC-10 | Very fast, close range | A180 blaster | Rebels | Our mod (Infantry B SMG) |
+| LC10 | Fast, mobile | Bothan spy SMG | Rebels | Our mod (Bothan Spy) |
+
+## Tactical rifles
+
+| Cold War | Plays like | Star Wars blaster | Faction | Source |
+|---|---|---|---|---|
+| M16 | 3-round burst | E-5 burst rifle | CIS | Our mod (Infantry B) |
+| CARV.2 | Burst, very large mag | E-5 BX commando rifle | CIS | New |
+| AUG | Burst, built-in scope | DC-15LE burst rifle | Republic | New |
+| Type 63 | Semi-auto, high damage | E-11 marksman rifle | Empire | Our mod (Specialist B) |
+| DMR 14 | Semi-auto, fast follow-up | A280 marksman rifle | Rebels | Our mod (Specialist B) |
+
+## LMGs
+
+| Cold War | Plays like | Star Wars blaster | Faction | Source |
+|---|---|---|---|---|
+| Stoner 63 | Light, accurate | DC-15 gunner repeater | Republic | Our mod (Gunner) |
+| RPD | Long belt | E-5C repeater | CIS | Our mod (Gunner) |
+| MG 82 | Fastest fire | DLT-19 heavy repeater | Empire | Our mod (Gunner) |
+| M60 | Heavy, slow, hard hits | TL-50 heavy repeater | Rebels | Our mod (Gunner) |
+| Death Machine (scorestreak) | Spin-up minigun | Z-6 rotary blaster | Republic | Stock `rep_weap_inf_chaingun` |
+
+## Sniper rifles
+
+| Cold War | Plays like | Star Wars blaster | Faction | Source |
+|---|---|---|---|---|
+| LW3 – Tundra | Bolt-action, very fast round | DC-15x sniper rifle | Republic | Stock `rep_weap_inf_sniperrifle` |
+| Pelington 703 | Classic bolt-action | E-5s sniper rifle | CIS | Stock `cis_weap_inf_sniperrifle` |
+| ZRG 20mm | Heaviest hit, longest zoom | DLT-19X sniper rifle | Empire | Stock `imp_weap_inf_sniperrifle` |
+| Swiss K31 | Fast, light bolt-action | E-11s sniper rifle | Empire | New |
+| M82 | Semi-auto sniper | DLT-20A longblaster | Rebels | Stock `all_weap_inf_sniperrifle` |
+
+## Pistols
+
+| Cold War | Plays like | Star Wars blaster | Faction | Source |
+|---|---|---|---|---|
+| 1911 | Plain semi-auto | DC-17 hand blaster | Republic | Stock `rep_weap_inf_pistol` |
+| Diamatti | Burst pistol | E-5 burst pistol | CIS | Our mod (3-burst pistol) |
+| AMP63 | Full-auto pistol | SE-14r repeating blaster | Empire | Stock `imp_weap_inf_pistol` |
+| Marshal | Short-range spread | Sonic blaster | Empire | Stock `imp_weap_inf_sonic_blaster` |
+| Magnum | Heavy, slow | DL-44 heavy blaster pistol | Rebels | Stock `all_weap_inf_pistol` |
+
+## Shotguns
+
+| Cold War | Plays like | Star Wars blaster | Faction | Source |
+|---|---|---|---|---|
+| Hauer 77 | Pump, big damage | DP-23 scatter blaster | Republic | Stock `rep_weap_inf_shotgun` |
+| Gallo SA12 | Semi-auto | CIS scatter blaster | CIS | Stock `cis_weap_inf_shotgun` |
+| Streetsweeper | Full-auto drum | Regulator full-auto scatter gun | Empire | Our mod (Regulator) |
+| .410 Ironhide | Semi-auto tube | Rebel scatter blaster | Rebels | Stock `all_weap_inf_shotgun` |
+
+## Launchers and specials
+
+| Cold War | Plays like | Star Wars weapon | Faction | Source |
+|---|---|---|---|---|
+| Cigma 2 | Lock-on launcher | PLX rocket launcher | Republic | Stock `rep_weap_inf_rocket_launcher` |
+| RPG-7 | Free-fire rocket | E-60R missile launcher | CIS | Stock `cis_weap_inf_rocket_launcher` |
+| M79 | Single-shot grenade launcher | Wookiee grenade launcher | Rebels | Stock `all_weap_inf_mortar_launcher` |
+| R1 Shadowhunter | Crossbow, explosive bolts | Bowcaster | Rebels | Stock `all_weap_inf_bowcaster` |
+| Ballistic Knife | — | Not used | — | — |
+| Nail Gun | — | Not used | — | — |
+
+## What each faction ends up with
+
+| | Republic | CIS | Empire | Rebels |
+|---|---|---|---|---|
+| Assault rifles | 2 | 3 | 3 | 3 |
+| SMGs | 3 | 2 | 4 | 3 |
+| Tactical | 1 burst | 2 burst | 1 semi | 1 semi |
+| LMGs | 1 + Z-6 | 1 | 1 | 1 |
+| Snipers | 1 | 1 | 2 | 1 |
+| Pistols | 1 | 1 | 2 | 1 |
+| Shotguns | 1 | 1 | 1 | 1 |
+| Launchers and specials | 1 | 1 | 0 | 2 |
+| **Total** | **12** | **12** | **14** | **13** |
+
+## Star Wars weapons with no Cold War gun
+
+These stay in the game and are tuned on their own.
+
+- **Star Wars only:** Super Battle Droid wrist blaster, tri-shot and wrist
+  rocket; Droideka repeaters; arc caster; Bothan incinerator; MagnaGuard
+  electrostaff.
+- **Stock, with the same profile as a mapped gun:** Empire and Rebel
+  rocket launchers (tune like Cigma 2 / RPG-7); Imperial mortar launcher and
+  our grenade launchers (like M79); Republic EMP launcher; Bulldog RLR;
+  radiation launcher; Imperial shotgun; CIS E-5 pistol; commando pistols.
+- **Our mod, left over:** the four Demolisher LMGs, the Republic and CIS
+  semi-auto rifles, the revolvers, long-range pistols, dual pistols, the
+  Imperial 5-burst pistol, and the Enforcer and Wookiee chain guns (like
+  the Z-6).
+- **Dropped:** the Empire's 5-burst rifle (no bursts for the Empire or the
+  Rebels) and all award weapons.
 
 ## Attachments
 
 Cold War has eight attachment categories, and a gun takes up to five
-attachments (eight with the Gunfighter wildcard). Ours has five slots.
+attachments. Ours has five slots, and their blaster names:
 
-| Cold War category | Our slot | What it changes in Cold War | Our fields | Status |
-|---|---|---|---|---|
-| Optic | Optic | Zoom level, aim speed | `zoom` | Have |
-| Muzzle | Muzzle | Recoil, flash, sound, range | `no_flash`, `range` | Have (no new recoil for now) |
-| Underbarrel | Grip | Recoil, aim stability | `bloom`, `recover` | Have |
-| Stock | Stock | Aim stability, movement | `spread` | Have |
-| Magazine | Magazine | Capacity, reload speed | `clip`, `reload` (heat: add) | Have; heat missing |
-| Barrel | (proposed) | Damage range, velocity, aim speed | `range`, `falloff` | Not yet a slot |
-| Body | (proposed) | Lasers, hip accuracy, sprint-to-fire | hip `spread` | Not yet a slot |
-| Handle | (proposed) | Aim speed, sprint-to-fire, flinch | needs aim-time fields | Not yet a slot |
+| Cold War category | Our slot | Blaster options |
+|---|---|---|
+| Optic | Optic | Reflex sight, 3× holoscope, 8× macroscope |
+| Muzzle | Muzzle | Bolt dampener, recoil compensator, flash hider |
+| Underbarrel | Grip | Vertical grip |
+| Stock | Stock | Padded stock, skeleton stock |
+| Magazine | Magazine | Power cell +20, quick-swap cell, cryo coil (heat weapons) |
+| Barrel | proposed | Focusing lens (more range, slower aim) |
+| Body | proposed | Laser sight |
+| Handle | proposed | Grip wrap |
 
-Recoil changes wait for the move to Cold War-style weapon handling
-(playtest note, 2026-12-16).
-
-Blaster names for the Cold War attachment roles:
-
-| Cold War idea | Blaster version |
-|---|---|
-| Red dot / reflex | Reflex sight |
-| 3× / 4× scope | 3× holoscope |
-| Sniper scope | 8× macroscope |
-| Suppressor | Bolt dampener (less flash and noise, shorter range) |
-| Compensator | Recoil compensator |
-| Flash hider | Flash hider |
-| Long barrel | Focusing lens (more range, slower aim) |
-| Extended magazine | Power cell +20 |
-| Fast magazine | Quick-swap cell |
-| Heat sink | Cryo coil (more shots before overheat) |
-| Foregrip | Vertical grip |
-| Padded or raider stock | Padded stock / skeleton stock |
-| Akimbo | Dual wield (pistols) |
-
-## Cold War weapons for reference
-
-This is the full Cold War multiplayer list. Bold marks a weapon used above.
-
-- **Assault rifles:** **XM4**, **AK-47**, **Krig 6**, **QBZ-83**, **FFAR 1**, **Groza**, FARA 83, C58, **EM2**, Grav, Vargo 52
-- **SMGs:** **MP5**, **Milano 821**, **AK-74u**, **KSP 45**, Bullfrog, **MAC-10**, **LC10**, PPSh-41, OTs 9, TEC-9, LAPA, UGR
-- **Tactical rifles:** **Type 63**, **M16**, **AUG**, **DMR 14**, **CARV.2**
-- **LMGs:** **Stoner 63**, **RPD**, **M60**, **MG 82**
-- **Sniper rifles:** **Pelington 703**, **LW3 – Tundra**, **M82**, **ZRG 20mm**, **Swiss K31**
-- **Pistols:** **1911**, **Magnum**, **Diamatti**, **AMP63**, **Marshal**
-- **Shotguns:** **Hauer 77**, **Gallo SA12**, **Streetsweeper**, **.410 Ironhide**
-- **Launchers:** **Cigma 2**, **RPG-7**
-- **Special:** **M79**, **R1 Shadowhunter**, Ballistic Knife, Nail Gun
-- **Scorestreak:** **Death Machine**, **RC-XD**
-
-Not yet used, and free for new weapons: FARA 83, C58, Grav, Vargo 52,
-Bullfrog, PPSh-41, OTs 9, TEC-9, LAPA, UGR.
+No new recoil until the move to Cold War-style handling (playtest note,
+2026-12-16). Heat weapons (most pistols and every LMG) need a heat factor
+in `WeaponMods` before their Magazine slot works.
 
 ## Next
 
-1. Jacob's laptop agent lists our mod's real weapon ODF names and their
-   key values (clip, fire rate, heat) from his mod folder. Replace "mod"
-   in the ODF column with them.
-2. Check the stock values (clip, heat, fire rate) against the ODFs; the
-   behavior notes come from fan guides.
-3. Look for BF2 classic mods with Clone Wars and Galactic Civil War
-   blasters (DC-17m, E-5s, DC-15LE, E-11 carbine and others) that OpenBF's
-   mod loader reports as Supported, for the gaps and the unused Cold War
-   guns.
+1. Jacob's laptop agent lists our mod's weapon ODF names and key values,
+   and fills in the "Our mod" rows.
+2. Make the "New" blasters: clone the nearest stock ODF, rename it, and
+   tune its fire rate, clip and damage toward the Cold War gun's feel.
+3. New blasters need meshes. Until then they can reuse the nearest stock
+   model.
 
-Sources: Cold War weapon list, Dot Esports; gunsmith categories, Charlie
-Intel and the Call of Duty loadouts guide; BF2 kits and award weapons, the
-Cyberly BF2 walkthrough and Giant Bomb; DLT-19 lineage, IMFDb. ODF names
-from OpenBF's code.
+Sources: Cold War weapon list, Dot Esports; fire modes and handling,
+callofduty.com, Dot Esports, GameWith, Gamer Journalist, PCGamesN and
+Gamers Decide. Star Wars weapon names are canon names; ODF names come from
+OpenBF's code.
